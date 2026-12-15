@@ -651,12 +651,23 @@ export function App() {
   };
 
   if (viewMode === 'dashboard') {
-    const savedProj = EXAMPLE_PROJECTS.find((p) => p.id === savedInit?.projectId);
+    const knownExample =
+      EXAMPLE_PROJECTS.find((p) => p.id === activeProjectId) ??
+      EXAMPLE_PROJECTS.find((p) => p.id === savedInit?.projectId);
+    const firstDesignName = files
+      .find((f) => (f.category ?? inferCategoryFromFileName(f.name)) === 'design')
+      ?.name.replace(/\.(vhdl?|xdc)$/i, '');
+    const savedDisplayName =
+      knownExample?.name ||
+      project.topEntity ||
+      firstDesignName ||
+      'Eigenes Projekt';
+
     return (
       <StartDashboard
         examples={EXAMPLE_PROJECTS}
-        hasSavedSession={Boolean(savedInit?.projectId)}
-        savedProjectName={savedProj?.name ?? savedInit?.projectId}
+        hasSavedSession={Boolean(savedInit?.projectId || files.length > 0)}
+        savedProjectName={savedDisplayName}
         onResumeSaved={() => setViewMode('ide')}
         onSelectExample={(id) => handleSelectProject(id, true)}
         onCreateNewProject={handleCreateNewProject}

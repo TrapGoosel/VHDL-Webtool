@@ -64,9 +64,9 @@ export const StartDashboard: React.FC<StartDashboardProps> = ({
     <div className="flex h-screen w-screen flex-col overflow-y-auto bg-[#0c0e12] text-zinc-100">
       {/* Minimalist Top Bar */}
       <header className="border-b border-[#22262e] bg-[#0c0e12]">
-        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between px-6">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-6">
           <div className="flex items-center gap-3">
-            <span className="rounded border border-[#e0a43b]/70 px-2 py-0.5 font-mono text-xs font-semibold tracking-wider text-[#e0a43b]">
+            <span className="rounded border border-[#e0a43b]/70 bg-[#e0a43b]/10 px-2 py-0.5 font-mono text-xs font-semibold tracking-wider text-[#e0a43b]">
               HKA
             </span>
             <span className="text-sm font-semibold text-zinc-100">
@@ -74,22 +74,22 @@ export const StartDashboard: React.FC<StartDashboardProps> = ({
             </span>
             <span className="text-zinc-700">|</span>
             <span className="text-xs tracking-wide text-zinc-400">
-              VHDL-2008
+              VHDL-2008 / Xilinx 7-Series
             </span>
           </div>
 
           <button
             onClick={hasSavedSession ? onResumeSaved : () => onSelectExample(examples[0]?.id ?? '')}
-            className="text-sm font-medium text-[#e0a43b] hover:text-[#f0ba58] transition"
+            className="rounded-md border border-[#2a2f3a] bg-[#12151b] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-[#e0a43b]/60 hover:text-white transition"
           >
             Editor öffnen
           </button>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-4xl flex-1 px-6 py-12 space-y-10">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-9 space-y-8">
         {/* Clean Editorial Hero */}
-        <section className="space-y-5">
+        <section className="space-y-4">
           <h1 className="text-3xl font-bold tracking-tight text-white">
             Labor Digitaltechnik HKA
           </h1>
@@ -99,82 +99,47 @@ export const StartDashboard: React.FC<StartDashboardProps> = ({
             virtuellen Board testen.
           </p>
 
-          {/* Clean Action & Filter Row */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                onClick={() => setCreating((v) => !v)}
-                className={`rounded-full border px-4 py-1.5 text-xs font-medium transition ${
-                  creating
-                    ? 'border-[#e0a43b] bg-[#e0a43b] text-zinc-950'
-                    : 'border-[#e0a43b]/70 bg-transparent text-[#e0a43b] hover:bg-[#e0a43b]/10'
-                }`}
-              >
-                Neues Projekt
-              </button>
+          {/* Primary Action Bar */}
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <button
+              onClick={() => setCreating((v) => !v)}
+              className={`rounded-md px-4 py-2 text-xs font-semibold transition ${
+                creating
+                  ? 'border border-[#e0a43b] bg-[#e0a43b]/20 text-[#e0a43b]'
+                  : 'bg-[#e0a43b] text-zinc-950 hover:bg-[#f0ba58]'
+              }`}
+            >
+              Neues Projekt
+            </button>
 
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                className="rounded-full border border-[#2a2f3a] bg-[#12151b] px-4 py-1.5 text-xs font-medium text-zinc-200 hover:border-[#424959] hover:text-white transition"
-              >
-                Dateien laden
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept=".vhd,.vhdl,.xdc,.json"
-                className="hidden"
-                onChange={(e) => {
-                  if (e.target.files && e.target.files.length > 0) {
-                    onImportFiles(e.target.files);
-                    e.target.value = '';
-                  }
-                }}
-              />
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              className="rounded-md border border-[#2a2f3a] bg-[#12151b] px-4 py-2 text-xs font-medium text-zinc-200 hover:border-[#424959] hover:bg-[#171b24] hover:text-white transition"
+            >
+              Dateien laden
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept=".vhd,.vhdl,.xdc,.json"
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files && e.target.files.length > 0) {
+                  onImportFiles(e.target.files);
+                  e.target.value = '';
+                }
+              }}
+            />
 
-              {hasSavedSession && (
-                <button
-                  onClick={onResumeSaved}
-                  className="rounded-full border border-[#2a2f3a] bg-[#12151b] px-4 py-1.5 text-xs font-medium text-zinc-300 hover:border-[#424959] hover:text-white transition"
-                >
-                  Letztes Projekt öffnen ({savedProjectName ?? 'Gespeichert'})
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1.5 text-xs">
+            {hasSavedSession && (
               <button
-                onClick={() => setFilter('all')}
-                className={`rounded-full border px-3 py-1 transition ${
-                  filter === 'all'
-                    ? 'border-[#e0a43b]/70 text-zinc-100'
-                    : 'border-[#22262e] text-zinc-400 hover:text-zinc-200'
-                }`}
+                onClick={onResumeSaved}
+                className="rounded-md border border-[#2a2f3a] bg-[#12151b] px-4 py-2 text-xs font-medium text-zinc-300 hover:border-[#424959] hover:bg-[#171b24] hover:text-white transition"
               >
-                Alle
+                Letztes Projekt ({savedProjectName ?? 'Gespeichert'})
               </button>
-              <button
-                onClick={() => setFilter('tb')}
-                className={`rounded-full border px-3 py-1 transition ${
-                  filter === 'tb'
-                    ? 'border-[#e0a43b]/70 text-zinc-100'
-                    : 'border-[#22262e] text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                Mit Testbench
-              </button>
-              <button
-                onClick={() => setFilter('xdc')}
-                className={`rounded-full border px-3 py-1 transition ${
-                  filter === 'xdc'
-                    ? 'border-[#e0a43b]/70 text-zinc-100'
-                    : 'border-[#22262e] text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                Mit Constraints
-              </button>
-            </div>
+            )}
           </div>
 
           {/* Clean New Project Panel */}
@@ -212,7 +177,7 @@ export const StartDashboard: React.FC<StartDashboardProps> = ({
                   <input
                     value={entityName}
                     onChange={(e) => setEntityName(e.target.value)}
-                    placeholder="Leer lassen fuer leeren Projektordner"
+                    placeholder="Leer lassen für leeren Projektordner"
                     className="w-full rounded border border-[#2a2f3a] bg-[#0c0e12] px-2.5 py-1.5 font-mono text-zinc-100 placeholder:text-zinc-600 focus:border-[#e0a43b] focus:outline-none"
                   />
                 </div>
@@ -286,57 +251,88 @@ export const StartDashboard: React.FC<StartDashboardProps> = ({
           )}
         </section>
 
-        {/* Clean Stacked Example List (RapidRTL-style) */}
+        {/* Example Projects Header + Segmented Filter Control + 2-Column Grid */}
         <section>
-          <h2 className="mb-3 text-sm font-semibold text-zinc-200">
-            Beispielprojekte
-          </h2>
+          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-baseline gap-2">
+              <h2 className="text-sm font-semibold text-zinc-200">
+                Beispielprojekte
+              </h2>
+              <span className="font-mono text-xs text-zinc-500">
+                {filteredExamples.length}
+              </span>
+            </div>
 
-          <div className="space-y-3">
+            <div className="inline-flex items-center rounded-md border border-[#22262e] bg-[#12151b] p-0.5 text-xs">
+              <button
+                onClick={() => setFilter('all')}
+                className={`rounded px-2.5 py-1 transition ${
+                  filter === 'all'
+                    ? 'bg-[#1e232e] font-medium text-zinc-100'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                Alle
+              </button>
+              <button
+                onClick={() => setFilter('tb')}
+                className={`rounded px-2.5 py-1 transition ${
+                  filter === 'tb'
+                    ? 'bg-[#1e232e] font-medium text-zinc-100'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                Mit Testbench
+              </button>
+              <button
+                onClick={() => setFilter('xdc')}
+                className={`rounded px-2.5 py-1 transition ${
+                  filter === 'xdc'
+                    ? 'bg-[#1e232e] font-medium text-zinc-100'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                Mit Constraints
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {filteredExamples.map((ex) => {
               const designCount = ex.files.filter(
                 (f) => !f.category || f.category === 'design'
               ).length;
               const xdcCount = ex.files.filter((f) => f.category === 'constraint').length;
               const tbCount = ex.files.filter((f) => f.category === 'simulation').length;
+              const countParts = [`Design: ${designCount}`];
+              if (xdcCount > 0) countParts.push(`XDC: ${xdcCount}`);
+              if (tbCount > 0) countParts.push(`TB: ${tbCount}`);
 
               return (
                 <div
                   key={ex.id}
                   onClick={() => onSelectExample(ex.id)}
-                  className="group cursor-pointer rounded-lg border border-[#22262e] bg-[#12151b] px-5 py-4 hover:border-[#3e4554] hover:bg-[#161a22] transition"
+                  className="group flex flex-col justify-between gap-3 rounded-lg border border-[#22262e] bg-[#12151b] p-4 hover:border-[#3e4554] hover:bg-[#161a22] transition cursor-pointer"
                 >
-                  <div className="flex items-center justify-between gap-4">
-                    <h3 className="text-[15px] font-semibold text-zinc-100 group-hover:text-white">
-                      {ex.name}
-                    </h3>
-                    <span className="text-xs font-medium text-zinc-500 group-hover:text-[#e0a43b] transition">
-                      Öffnen
-                    </span>
+                  <div>
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="text-sm font-semibold text-zinc-100 group-hover:text-white">
+                        {ex.name}
+                      </h3>
+                      <span className="shrink-0 text-xs font-medium text-zinc-500 group-hover:text-[#e0a43b] transition">
+                        Öffnen
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+                      {ex.subtitle}
+                    </p>
                   </div>
-                  <p className="mt-1 text-sm text-zinc-400">
-                    {ex.subtitle}
-                  </p>
-                  <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] font-mono text-zinc-400">
-                    <span className="rounded border border-[#272c38] bg-[#181c24] px-2 py-0.5">
-                      Design ({designCount})
-                    </span>
-                    {xdcCount > 0 && (
-                      <span className="rounded border border-[#272c38] bg-[#181c24] px-2 py-0.5">
-                        Constraints ({xdcCount})
-                      </span>
+
+                  <div className="flex items-center justify-between gap-2 border-t border-[#1d2129] pt-2.5 text-[11px] font-mono text-zinc-500">
+                    <span>{countParts.join(' / ')}</span>
+                    {ex.topEntity && (
+                      <span className="truncate text-zinc-400">{ex.topEntity}</span>
                     )}
-                    {tbCount > 0 && (
-                      <span className="rounded border border-[#272c38] bg-[#181c24] px-2 py-0.5">
-                        Testbench ({tbCount})
-                      </span>
-                    )}
-                    <span className="rounded border border-[#272c38] bg-[#181c24] px-2 py-0.5">
-                      VHDL-2008
-                    </span>
-                    <span className="rounded border border-[#272c38] bg-[#181c24] px-2 py-0.5">
-                      Xilinx 7-Series
-                    </span>
                   </div>
                 </div>
               );
