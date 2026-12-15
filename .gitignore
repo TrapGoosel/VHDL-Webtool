@@ -1,0 +1,6 @@
+node_modules/
+dist/
+github-upload/
+.DS_Store
+*.local
+.env*
