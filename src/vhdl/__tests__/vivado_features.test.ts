@@ -78,10 +78,10 @@ end architecture rtl;`,
     expect(xdc.pinConstraints.length).toBeGreaterThanOrEqual(11);
     expect(
       xdc.pinConstraints.find((c) => c.portName === 'btn0')?.packagePin
-    ).toBe('W19');
+    ).toBe('A18');
     expect(
       xdc.pinConstraints.find((c) => c.portName === 'led' && c.bitIndex === 4)?.packagePin
-    ).toBe('W18');
+    ).toBe('R2');
 
     const elab = elaborateProject(hka.files, hka.topEntity);
     const ports = Array.from(elab.rootInstance!.signals.values()).filter((s) => s.isPort);

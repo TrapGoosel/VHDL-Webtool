@@ -2,16 +2,30 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Cpu,
   GitBranch,
+  GraduationCap,
   MapPin,
   Maximize2,
   Minimize2,
   Network,
   Table2,
+  TableProperties,
   X,
 } from 'lucide-react';
+import {
+  evaluateExercise,
+  ExerciseCheckResult,
+  LAB_EXERCISES,
+  LabExercise,
+} from './examples/exercises';
 import { EXAMPLE_PROJECTS } from './examples/projects';
 import { elaborateProject } from './vhdl/elaborator';
+import {
+  decodeProjectShareHash,
+  downloadProjectZip,
+  encodeProjectShareHash,
+} from './vhdl/exportUtils';
 import { extractFsms } from './vhdl/fsmExtractor';
+import { lintElaboratedProject } from './vhdl/linter';
 import { parseVhdlFile } from './vhdl/parser';
 import { buildSchematic } from './vhdl/schematicBuilder';
 import { exportToVcd, VhdlSimulator } from './vhdl/simulator';
@@ -24,7 +38,7 @@ import {
   VhdlStandard,
   VhdlValue,
 } from './vhdl/types';
-import { generateXdcTemplate, parseXdcFiles } from './vhdl/xdc';
+import { FpgaBoardId, generateXdcTemplate, parseXdcFiles } from './vhdl/xdc';
 import { StartDashboard } from './components/StartDashboard';
 import { TopBar } from './components/TopBar';
 import { ProjectSidebar } from './components/ProjectSidebar';
@@ -36,10 +50,25 @@ import { SignalsConsoleView } from './components/SignalsConsoleView';
 import { ConstraintsView } from './components/ConstraintsView';
 import { WaveformView } from './components/WaveformView';
 import { AddSourceModal } from './components/AddSourceModal';
+import { ExerciseView } from './components/ExerciseView';
+import { TruthTableView } from './components/TruthTableView';
+import { GuideModal } from './components/GuideModal';
 
-type CenterTab = 'schematic' | 'fsm' | 'board' | 'constraints' | 'signals';
+type CenterTab = 'schematic' | 'fsm' | 'board' | 'constraints' | 'signals' | 'truthtable' | 'exercises';
 
 const STORAGE_KEY = 'hka_vhdl_studio_v2';
+const SOLVED_EXERCISES_KEY = 'hka_vhdl_solved_exercises_v1';
+
+function readSolvedExercises(): Set<string> {
+  try {
+    const raw = localStorage.getItem(SOLVED_EXERCISES_KEY);
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? new Set(arr.filter((x) => typeof x === 'string')) : new Set();
+  } catch {
+    return new Set();
+  }
+}
 
 interface SavedState {
   projectId: string;
@@ -87,14 +116,26 @@ function inferCategoryFromFileName(name: string): FileCategory {
 }
 
 export function App() {
-  const savedInit = useMemo(() => readSavedState(), []);
-  const initial = useMemo(
-    () => loadProjectById(savedInit?.projectId ?? EXAMPLE_PROJECTS[0].id),
-    [savedInit]
+  const sharedInit = useMemo(
+    () => (typeof window !== 'undefined' ? decodeProjectShareHash(window.location.hash) : null),
+    []
   );
+  const savedInit = useMemo(() => readSavedState(), []);
+  const initial = useMemo(() => {
+    if (sharedInit) {
+      return {
+        projectId: `shared_${Date.now()}`,
+        files: sharedInit.files,
+        topEntity: sharedInit.topEntity,
+      };
+    }
+    return loadProjectById(savedInit?.projectId ?? EXAMPLE_PROJECTS[0].id);
+  }, [sharedInit, savedInit]);
 
-  // Start on the HKA Dashboard so the user can pick what to do
-  const [viewMode, setViewMode] = useState<'dashboard' | 'ide'>('dashboard');
+  // Start on the HKA Dashboard unless opened via a shared project URL
+  const [viewMode, setViewMode] = useState<'dashboard' | 'ide'>(
+    sharedInit ? 'ide' : 'dashboard'
+  );
 
   const [activeProjectId, setActiveProjectId] = useState(initial.projectId);
   const [files, setFiles] = useState<VhdlFile[]>(initial.files);
@@ -127,6 +168,27 @@ export function App() {
   const [waveformHeight, setWaveformHeight] = useState(210);
 
   const [addSourceCat, setAddSourceCat] = useState<FileCategory | null>(null);
+  const [showGuideModal, setShowGuideModal] = useState(false);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [deletedFileUndo, setDeletedFileUndo] = useState<{
+    file: VhdlFile;
+    index: number;
+  } | null>(null);
+  const dragDepthRef = useRef(0);
+  const toastTimerRef = useRef<number | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToastMsg(null), 2200);
+  }, []);
+  const [activeExerciseId, setActiveExerciseId] = useState<string | null>(null);
+  const [exerciseResult, setExerciseResult] = useState<ExerciseCheckResult | null>(null);
+  const [solvedExerciseIds, setSolvedExerciseIds] = useState<Set<string>>(() =>
+    readSolvedExercises()
+  );
   const [jumpTarget, setJumpTarget] = useState<{
     fileName: string;
     line: number;
@@ -146,6 +208,26 @@ export function App() {
       // ignore quota errors
     }
   }, [activeProjectId, files]);
+
+  // Intercept Ctrl+S / Cmd+S to prevent browser "Save Page" dialog
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        try {
+          const prev = readSavedState() ?? { projectId: activeProjectId, filesByProject: {} };
+          prev.projectId = activeProjectId;
+          prev.filesByProject = { ...prev.filesByProject, [activeProjectId]: files };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(prev));
+          showToast('Lokal im Browser gespeichert');
+        } catch {
+          showToast('Speichern fehlgeschlagen');
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeProjectId, files, showToast]);
 
   // Debounced files for elaboration while typing
   const [compiledFiles, setCompiledFiles] = useState<VhdlFile[]>(files);
@@ -174,9 +256,11 @@ export function App() {
     [compiledFiles]
   );
 
+  const lintDiagnostics = useMemo(() => lintElaboratedProject(project), [project]);
+
   const combinedDiagnostics = useMemo(
-    () => [...project.diagnostics, ...xdcResult.diagnostics, ...simDiagnostics],
-    [project.diagnostics, xdcResult.diagnostics, simDiagnostics]
+    () => [...project.diagnostics, ...xdcResult.diagnostics, ...simDiagnostics, ...lintDiagnostics],
+    [project.diagnostics, xdcResult.diagnostics, simDiagnostics, lintDiagnostics]
   );
 
   // Simulator instance + reactive tick counter
@@ -343,22 +427,8 @@ export function App() {
     [files]
   );
 
-  const handleRunTestbench = useCallback(
-    (tbFile?: VhdlFile) => {
-      const latestSimFiles = files.filter(
-        (f) => (f.category ?? inferCategoryFromFileName(f.name)) === 'simulation'
-      );
-      const targetTb =
-        (tbFile ? latestSimFiles.find((f) => f.id === tbFile.id) ?? tbFile : undefined) ??
-        latestSimFiles[0];
-      if (!targetTb) return;
-      setIsPlaying(false);
-      setSelectedSampleIndex(null);
-      const designOnly = files.filter(
-        (f) => (f.category ?? inferCategoryFromFileName(f.name)) === 'design'
-      );
-      const res = runTestbenchSimulation(designOnly, targetTb, initMode);
-
+  const applyExternalSimResult = useCallback(
+    (res: ReturnType<typeof runTestbenchSimulation>) => {
       if (simRef.current) {
         const mappedSignals = new Map<string, VhdlValue[]>();
         const simKeyMap = new Map<string, string>();
@@ -412,19 +482,121 @@ export function App() {
           .map((s) => s.path)
           .slice(0, 12);
       });
+    },
+    [project]
+  );
+
+  const handleRunTestbench = useCallback(
+    (tbFile?: VhdlFile) => {
+      const latestSimFiles = files.filter(
+        (f) => (f.category ?? inferCategoryFromFileName(f.name)) === 'simulation'
+      );
+      const targetTb =
+        (tbFile ? latestSimFiles.find((f) => f.id === tbFile.id) ?? tbFile : undefined) ??
+        latestSimFiles[0];
+      if (!targetTb) return;
+      setIsPlaying(false);
+      setSelectedSampleIndex(null);
+      const designOnly = files.filter(
+        (f) => (f.category ?? inferCategoryFromFileName(f.name)) === 'design'
+      );
+      const res = runTestbenchSimulation(designOnly, targetTb, initMode);
+      applyExternalSimResult(res);
 
       setActiveTab('signals');
       setShowRightPane(true);
       setWaveformCollapsed(false);
       setSimVersion((v) => v + 1);
     },
-    [files, project, initMode]
+    [files, initMode, applyExternalSimResult]
   );
+
+  // Lab Exercise Handlers
+  const handleStartExercise = useCallback((ex: LabExercise) => {
+    setIsPlaying(false);
+    setSelectedSampleIndex(null);
+    const exFile: VhdlFile = {
+      id: `ex_file_${ex.id}`,
+      name: ex.fileName,
+      category: 'design',
+      content: ex.starterCode,
+    };
+    setActiveProjectId(`exercise_${ex.id}`);
+    setFiles([exFile]);
+    setCompiledFiles([exFile]);
+    setActiveFileId(exFile.id);
+    setPreferredTopEntity(ex.entityName);
+    setWatchedSignals([]);
+    setSelectedInstancePath('');
+    setActiveExerciseId(ex.id);
+    setExerciseResult(null);
+    setActiveTab('exercises');
+    setShowEditor(true);
+    setShowRightPane(true);
+    setViewMode('ide');
+  }, []);
+
+  const handleCheckExercise = useCallback(
+    (ex: LabExercise) => {
+      setIsPlaying(false);
+      setSelectedSampleIndex(null);
+      const res = evaluateExercise(ex, files);
+      setExerciseResult(res);
+      applyExternalSimResult(res.runResult);
+      setWaveformCollapsed(false);
+      setSimVersion((v) => v + 1);
+
+      if (res.allPassed) {
+        setSolvedExerciseIds((prev) => {
+          const next = new Set(prev);
+          next.add(ex.id);
+          try {
+            localStorage.setItem(SOLVED_EXERCISES_KEY, JSON.stringify(Array.from(next)));
+          } catch {
+            // ignore storage errors
+          }
+          return next;
+        });
+      }
+    },
+    [files, applyExternalSimResult]
+  );
+
+  const handleResetExercise = useCallback((ex: LabExercise) => {
+    setIsPlaying(false);
+    const exFile: VhdlFile = {
+      id: `ex_file_${ex.id}`,
+      name: ex.fileName,
+      category: 'design',
+      content: ex.starterCode,
+    };
+    setFiles([exFile]);
+    setCompiledFiles([exFile]);
+    setActiveFileId(exFile.id);
+    setExerciseResult(null);
+  }, []);
+
+  const handleLoadExerciseSolution = useCallback((ex: LabExercise) => {
+    setIsPlaying(false);
+    const exFile: VhdlFile = {
+      id: `ex_file_${ex.id}`,
+      name: ex.fileName,
+      category: 'design',
+      content: ex.solutionCode,
+    };
+    setFiles([exFile]);
+    setCompiledFiles([exFile]);
+    setActiveFileId(exFile.id);
+    setExerciseResult(null);
+  }, []);
 
   // Project & File Management
   const handleSelectProject = (id: string, fresh = false) => {
     const loaded = loadProjectById(id, fresh);
     setIsPlaying(false);
+    setActiveExerciseId(null);
+    setExerciseResult(null);
+    setActiveTab((prev) => (prev === 'exercises' ? 'schematic' : prev));
     setActiveProjectId(loaded.projectId);
     setFiles(loaded.files);
     setCompiledFiles(loaded.files);
@@ -443,7 +615,7 @@ export function App() {
     entityName: string;
     target: SynthTarget;
     standard: VhdlStandard;
-    board: 'basys3' | 'nexys-a7';
+    board: FpgaBoardId;
     createXdc: boolean;
     createTb: boolean;
   }) => {
@@ -466,9 +638,10 @@ export function App() {
     const baseName = rawEntity || opts.projectName.replace(/[^a-zA-Z0-9_]/g, '_') || 'projekt';
 
     if (opts.createXdc) {
+      const prefix = opts.board === 'cmod-a7-15t' ? 'cmod_a7' : opts.board;
       newFiles.push({
         id: `new_xdc_${Date.now()}`,
-        name: `${opts.board}_${baseName}.xdc`,
+        name: `${prefix}_${baseName}.xdc`,
         category: 'constraint',
         content: '',
       });
@@ -484,6 +657,9 @@ export function App() {
     }
 
     const customId = `custom_${opts.projectName}_${Date.now()}`;
+    setActiveExerciseId(null);
+    setExerciseResult(null);
+    setActiveTab((prev) => (prev === 'exercises' ? 'schematic' : prev));
     setActiveProjectId(customId);
     setFiles(newFiles);
     setCompiledFiles(newFiles);
@@ -527,6 +703,13 @@ export function App() {
   };
 
   const handleDeleteFile = (id: string) => {
+    const idx = files.findIndex((f) => f.id === id);
+    const target = idx >= 0 ? files[idx] : undefined;
+    if (target) {
+      setDeletedFileUndo({ file: target, index: idx });
+      if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = window.setTimeout(() => setDeletedFileUndo(null), 6000);
+    }
     setFiles((prev) => {
       const next = prev.filter((f) => f.id !== id);
       if (activeFileId === id) {
@@ -536,15 +719,30 @@ export function App() {
     });
   };
 
+  const handleUndoDeleteFile = () => {
+    if (!deletedFileUndo) return;
+    const { file, index } = deletedFileUndo;
+    setFiles((prev) => {
+      if (prev.some((f) => f.id === file.id)) return prev;
+      const copy = [...prev];
+      copy.splice(Math.min(index, copy.length), 0, file);
+      return copy;
+    });
+    setActiveFileId(file.id);
+    setDeletedFileUndo(null);
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+  };
+
   const handleRenameFile = (id: string, newName: string) => {
     setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, name: newName } : f)));
   };
 
-  const handleGenerateXdcForTop = (board: 'basys3' | 'nexys-a7') => {
+  const handleGenerateXdcForTop = (board: FpgaBoardId) => {
     if (!project.rootInstance) return;
     const rootPorts = Array.from(project.rootInstance.signals.values()).filter((s) => s.isPort);
     const content = generateXdcTemplate(project.rootInstance.entityName, rootPorts, board);
-    const fileName = `${board}_${project.rootInstance.entityName}.xdc`;
+    const prefix = board === 'cmod-a7-15t' ? 'cmod_a7' : board;
+    const fileName = `${prefix}_${project.rootInstance.entityName}.xdc`;
     const existing = files.find((f) => f.name.toLowerCase() === fileName.toLowerCase());
     if (existing) {
       setFiles((prev) =>
@@ -563,15 +761,25 @@ export function App() {
     }
   };
 
-  const handleImportFiles = async (fileList: FileList) => {
+  const handleImportFiles = useCallback(async (fileList: FileList | File[]) => {
+    const supported = Array.from(fileList).filter((file) =>
+      /\.(vhdl?|xdc|json)$/i.test(file.name)
+    );
+    if (supported.length === 0) {
+      showToast('Nur .vhd, .vhdl, .xdc oder .json Dateien unterstützt');
+      return;
+    }
     const imported: VhdlFile[] = [];
-    for (const file of Array.from(fileList)) {
+    for (const file of supported) {
       const text = await file.text();
-      if (file.name.endsWith('.json')) {
+      if (file.name.toLowerCase().endsWith('.json')) {
         try {
           const parsed = JSON.parse(text);
           if (Array.isArray(parsed.files)) {
             setIsPlaying(false);
+            setActiveExerciseId(null);
+            setExerciseResult(null);
+            setActiveTab((prev) => (prev === 'exercises' ? 'schematic' : prev));
             setActiveProjectId(`imported_${Date.now()}`);
             setFiles(parsed.files);
             setCompiledFiles(parsed.files);
@@ -594,6 +802,9 @@ export function App() {
     }
     if (imported.length >= 2) {
       setIsPlaying(false);
+      setActiveExerciseId(null);
+      setExerciseResult(null);
+      setActiveTab((prev) => (prev === 'exercises' ? 'schematic' : prev));
       setActiveProjectId(`imported_${Date.now()}`);
       setFiles(imported);
       setCompiledFiles(imported);
@@ -615,7 +826,52 @@ export function App() {
       setActiveFileId(imp.id);
       setViewMode('ide');
     }
-  };
+  }, [showToast]);
+
+  // Global drag & drop for .vhd, .vhdl, .xdc, .json files
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) =>
+      Array.from(e.dataTransfer?.types ?? []).includes('Files');
+
+    const onDragEnter = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepthRef.current += 1;
+      setIsDraggingFiles(true);
+    };
+    const onDragOver = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+    };
+    const onDragLeave = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+      if (dragDepthRef.current === 0) {
+        setIsDraggingFiles(false);
+      }
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepthRef.current = 0;
+      setIsDraggingFiles(false);
+      if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+        void handleImportFiles(e.dataTransfer.files);
+      }
+    };
+
+    window.addEventListener('dragenter', onDragEnter);
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('dragleave', onDragLeave);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragenter', onDragEnter);
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('dragleave', onDragLeave);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, [handleImportFiles]);
 
   const downloadBlob = (content: string, filename: string, mime: string) => {
     const blob = new Blob([content], { type: mime });
@@ -641,6 +897,38 @@ export function App() {
     downloadBlob(vcd, `${project.topEntity || 'simulation'}.vcd`, 'text/plain');
   };
 
+  const handleExportZip = () => {
+    downloadProjectZip(files, `${project.topEntity || 'hka_vhdl_project'}_vivado`);
+  };
+
+  const handleShareUrl = async (): Promise<boolean> => {
+    const hash = encodeProjectShareHash(project.topEntity, files);
+    const shareUrl = `${window.location.origin}${window.location.pathname}${hash}`;
+    try {
+      window.history.replaceState(null, '', hash);
+      await navigator.clipboard.writeText(shareUrl);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleJumpToTime = useCallback((timeNs: number) => {
+    const times = simRef.current?.history.times ?? [];
+    if (times.length === 0) return;
+    let bestIdx = 0;
+    let bestDiff = Math.abs(times[0] - timeNs);
+    for (let i = 1; i < times.length; i++) {
+      const d = Math.abs(times[i] - timeNs);
+      if (d < bestDiff) {
+        bestDiff = d;
+        bestIdx = i;
+      }
+    }
+    setSelectedSampleIndex(bestIdx === times.length - 1 ? null : bestIdx);
+    setWaveformCollapsed(false);
+  }, []);
+
   const handleJumpToDiagnostic = (fileName: string, line: number) => {
     const targetFile = files.find((f) => f.name === fileName);
     if (targetFile) {
@@ -649,6 +937,47 @@ export function App() {
       setJumpTarget({ fileName, line, seq: Date.now() });
     }
   };
+
+  const globalOverlays = (
+    <>
+      {isDraggingFiles && (
+        <div className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center bg-black/65 backdrop-blur-[1px]">
+          <div className="rounded-xl border-2 border-dashed border-[#e0a43b] bg-[#12151b]/95 px-8 py-6 text-center shadow-2xl">
+            <div className="text-sm font-semibold text-white">
+              Dateien zum Importieren ablegen
+            </div>
+            <div className="mt-1 text-xs text-zinc-400">
+              Unterstützt: .vhd, .vhdl, .xdc und Projekt-.json
+            </div>
+          </div>
+        </div>
+      )}
+
+      {(toastMsg || deletedFileUndo) && (
+        <div className="fixed bottom-4 right-4 z-[55] flex flex-col gap-2">
+          {deletedFileUndo && (
+            <div className="flex items-center gap-3 rounded-lg border border-[#2a2f3a] bg-[#12151b] px-3.5 py-2 text-xs text-zinc-200 shadow-xl">
+              <span>
+                Datei <code className="font-mono text-zinc-100">{deletedFileUndo.file.name}</code>{' '}
+                gelöscht
+              </span>
+              <button
+                onClick={handleUndoDeleteFile}
+                className="rounded border border-[#e0a43b]/60 bg-[#e0a43b]/15 px-2 py-0.5 font-medium text-[#e0a43b] hover:bg-[#e0a43b]/25 transition"
+              >
+                Rückgängig
+              </button>
+            </div>
+          )}
+          {toastMsg && (
+            <div className="rounded-lg border border-[#e0a43b]/40 bg-[#12151b] px-3.5 py-2 text-xs text-zinc-100 shadow-xl">
+              {toastMsg}
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
 
   if (viewMode === 'dashboard') {
     const knownExample =
@@ -664,15 +993,23 @@ export function App() {
       'Eigenes Projekt';
 
     return (
-      <StartDashboard
-        examples={EXAMPLE_PROJECTS}
-        hasSavedSession={Boolean(savedInit?.projectId || files.length > 0)}
-        savedProjectName={savedDisplayName}
-        onResumeSaved={() => setViewMode('ide')}
-        onSelectExample={(id) => handleSelectProject(id, true)}
-        onCreateNewProject={handleCreateNewProject}
-        onImportFiles={handleImportFiles}
-      />
+      <>
+        <StartDashboard
+          examples={EXAMPLE_PROJECTS}
+          exercises={LAB_EXERCISES}
+          solvedExerciseIds={solvedExerciseIds}
+          hasSavedSession={Boolean(savedInit?.projectId || files.length > 0)}
+          savedProjectName={savedDisplayName}
+          onResumeSaved={() => setViewMode('ide')}
+          onSelectExample={(id) => handleSelectProject(id, true)}
+          onSelectExercise={handleStartExercise}
+          onCreateNewProject={handleCreateNewProject}
+          onImportFiles={handleImportFiles}
+          onOpenGuide={() => setShowGuideModal(true)}
+        />
+        {showGuideModal && <GuideModal onClose={() => setShowGuideModal(false)} />}
+        {globalOverlays}
+      </>
     );
   }
 
@@ -726,6 +1063,9 @@ export function App() {
         onImportFiles={handleImportFiles}
         onExportJson={handleExportJson}
         onExportVcd={handleExportVcd}
+        onExportZip={handleExportZip}
+        onShareUrl={handleShareUrl}
+        onOpenGuide={() => setShowGuideModal(true)}
       />
 
       {/* Main Workspace */}
@@ -823,12 +1163,12 @@ export function App() {
                       }`}
                     >
                       <Network className="h-3.5 w-3.5 text-[#e0a43b]" />
-                      <span>Schaltplan (RTL)</span>
+                      <span>Schaltplan</span>
                     </button>
 
                     <button
                       onClick={() => setActiveTab('fsm')}
-                      className={`flex items-center gap-1.5 rounded px-2.5 py-1 font-medium transition shrink-0 ${
+                      className={`flex items-center gap-1.5 rounded px-2 py-1 font-medium transition shrink-0 ${
                         activeTab === 'fsm'
                           ? 'bg-[#1a1e27] text-zinc-100 border border-[#e0a43b]/60'
                           : 'text-zinc-400 hover:bg-[#181c24] hover:text-zinc-200'
@@ -840,39 +1180,65 @@ export function App() {
 
                     <button
                       onClick={() => setActiveTab('board')}
-                      className={`flex items-center gap-1.5 rounded px-2.5 py-1 font-medium transition shrink-0 ${
+                      className={`flex items-center gap-1.5 rounded px-2 py-1 font-medium transition shrink-0 ${
                         activeTab === 'board'
                           ? 'bg-[#1a1e27] text-zinc-100 border border-[#e0a43b]/60'
                           : 'text-zinc-400 hover:bg-[#181c24] hover:text-zinc-200'
                       }`}
                     >
                       <Cpu className="h-3.5 w-3.5 text-[#e0a43b]" />
-                      <span>Virtuelles Board</span>
+                      <span>Board</span>
                     </button>
 
                     <button
                       onClick={() => setActiveTab('constraints')}
-                      className={`flex items-center gap-1.5 rounded px-2.5 py-1 font-medium transition shrink-0 ${
+                      className={`flex items-center gap-1.5 rounded px-2 py-1 font-medium transition shrink-0 ${
                         activeTab === 'constraints'
                           ? 'bg-[#1a1e27] text-zinc-100 border border-[#e0a43b]/60'
                           : 'text-zinc-400 hover:bg-[#181c24] hover:text-zinc-200'
                       }`}
                     >
                       <MapPin className="h-3.5 w-3.5 text-[#e0a43b]" />
-                      <span>Constraints ({xdcResult.pinConstraints.length})</span>
+                      <span>XDC ({xdcResult.pinConstraints.length})</span>
                     </button>
 
                     <button
                       onClick={() => setActiveTab('signals')}
-                      className={`flex items-center gap-1.5 rounded px-2.5 py-1 font-medium transition shrink-0 ${
+                      className={`flex items-center gap-1.5 rounded px-2 py-1 font-medium transition shrink-0 ${
                         activeTab === 'signals'
                           ? 'bg-[#1a1e27] text-zinc-100 border border-[#e0a43b]/60'
                           : 'text-zinc-400 hover:bg-[#181c24] hover:text-zinc-200'
                       }`}
                     >
                       <Table2 className="h-3.5 w-3.5 text-[#e0a43b]" />
-                      <span>Signale &amp; Konsole</span>
+                      <span>Signale</span>
                     </button>
+
+                    <button
+                      onClick={() => setActiveTab('truthtable')}
+                      className={`flex items-center gap-1.5 rounded px-2 py-1 font-medium transition shrink-0 ${
+                        activeTab === 'truthtable'
+                          ? 'bg-[#1a1e27] text-zinc-100 border border-[#e0a43b]/60'
+                          : 'text-zinc-400 hover:bg-[#181c24] hover:text-zinc-200'
+                      }`}
+                    >
+                      <TableProperties className="h-3.5 w-3.5 text-[#e0a43b]" />
+                      <span>Tabelle</span>
+                    </button>
+
+                    {activeExerciseId && (
+                      <button
+                        onClick={() => setActiveTab('exercises')}
+                        className={`flex items-center gap-1.5 rounded px-2 py-1 font-medium transition shrink-0 ${
+                          activeTab === 'exercises'
+                            ? 'bg-[#1a1e27] text-zinc-100 border border-[#e0a43b]/60'
+                            : 'text-zinc-400 hover:bg-[#181c24] hover:text-zinc-200'
+                        }`}
+                      >
+                        <GraduationCap className="h-3.5 w-3.5 text-[#e0a43b]" />
+                        <span>Aufgabe</span>
+                      </button>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1 pl-2 shrink-0">
@@ -942,6 +1308,7 @@ export function App() {
                       signalValues={signalValues}
                       cycleCount={sim?.cycleCount ?? 0}
                       pinConstraints={xdcResult.pinConstraints}
+                      isActiveTab={viewMode === 'ide' && activeTab === 'board' && showRightPane}
                       onToggleInputBit={handleToggleInputBit}
                       onSetInputValue={handleSetInputValue}
                       onStepClock={handleStepCycle}
@@ -963,6 +1330,33 @@ export function App() {
                       selectedInstance={selectedInstance}
                       signalValues={signalValues}
                       logs={sim?.logs ?? []}
+                      onJumpToTime={handleJumpToTime}
+                    />
+                  )}
+
+                  {activeTab === 'truthtable' && (
+                    <TruthTableView
+                      project={project}
+                      onApplyInputs={(inputs) => {
+                        setSelectedSampleIndex(null);
+                        for (const item of inputs) {
+                          simRef.current?.setInput(item.portName, item.value);
+                        }
+                        setSimVersion((v) => v + 1);
+                      }}
+                    />
+                  )}
+
+                  {activeTab === 'exercises' && activeExerciseId && (
+                    <ExerciseView
+                      exercises={LAB_EXERCISES}
+                      activeExerciseId={activeExerciseId}
+                      solvedIds={solvedExerciseIds}
+                      checkResult={exerciseResult}
+                      onSelectExercise={handleStartExercise}
+                      onCheckSolution={handleCheckExercise}
+                      onResetExercise={handleResetExercise}
+                      onLoadSolution={handleLoadExerciseSolution}
                     />
                   )}
                 </div>
@@ -1014,6 +1408,9 @@ export function App() {
           onCreateFile={handleCreateFileFromModal}
         />
       )}
+
+      {showGuideModal && <GuideModal onClose={() => setShowGuideModal(false)} />}
+      {globalOverlays}
     </div>
   );
 }

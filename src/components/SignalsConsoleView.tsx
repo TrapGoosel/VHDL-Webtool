@@ -13,6 +13,7 @@ interface SignalsConsoleViewProps {
   selectedInstance: ElaboratedInstance | null;
   signalValues: Map<string, VhdlValue>;
   logs: ConsoleLogEntry[];
+  onJumpToTime?: (timeNs: number) => void;
 }
 
 export const SignalsConsoleView: React.FC<SignalsConsoleViewProps> = ({
@@ -20,6 +21,7 @@ export const SignalsConsoleView: React.FC<SignalsConsoleViewProps> = ({
   selectedInstance,
   signalValues,
   logs,
+  onJumpToTime,
 }) => {
   const [filter, setFilter] = useState('');
   const [scopeMode, setScopeMode] = useState<'instance' | 'all'>('instance');
@@ -77,7 +79,7 @@ export const SignalsConsoleView: React.FC<SignalsConsoleViewProps> = ({
       {/* Signal Table */}
       <div className="flex-1 overflow-auto">
         <table className="w-full text-left font-mono text-[11px]">
-          <thead className="sticky top-0 bg-[#0f1623] text-slate-400 border-b border-slate-800">
+          <thead className="sticky top-0 bg-[#12151b] text-zinc-400 border-b border-[#22262e]">
             <tr>
               <th className="px-3 py-1.5 font-medium">Signal</th>
               <th className="px-3 py-1.5 font-medium">Richtung</th>
@@ -87,12 +89,12 @@ export const SignalsConsoleView: React.FC<SignalsConsoleViewProps> = ({
               <th className="px-3 py-1.5 font-medium">Dez / Enum</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/60">
+          <tbody className="divide-y divide-[#1a1e26]">
             {signalsList.map((sig) => {
               const val = signalValues.get(sig.path.toLowerCase());
               return (
-                <tr key={sig.path} className="hover:bg-slate-900/60">
-                  <td className="px-3 py-1 text-slate-200">
+                <tr key={sig.path} className="hover:bg-[#161a22]">
+                  <td className="px-3 py-1 text-zinc-200">
                     {scopeMode === 'all' ? sig.path : sig.name}
                   </td>
                   <td className="px-3 py-1">
@@ -100,20 +102,20 @@ export const SignalsConsoleView: React.FC<SignalsConsoleViewProps> = ({
                       <span
                         className={`rounded px-1.5 py-0.5 text-[10px] ${
                           sig.direction === 'in'
-                            ? 'bg-cyan-500/15 text-cyan-300'
+                            ? 'bg-[#e0a43b]/15 text-[#e0a43b]'
                             : 'bg-emerald-500/15 text-emerald-300'
                         }`}
                       >
                         {sig.direction}
                       </span>
                     ) : (
-                      <span className="text-slate-500">signal</span>
+                      <span className="text-zinc-500">signal</span>
                     )}
                   </td>
-                  <td className="px-3 py-1 text-slate-400">{formatVhdlType(sig.type)}</td>
-                  <td className="px-3 py-1 text-slate-300">{formatValue(val, 'bin')}</td>
-                  <td className="px-3 py-1 text-cyan-300">{formatValue(val, 'hex')}</td>
-                  <td className="px-3 py-1 text-emerald-300">{formatValue(val, 'dec')}</td>
+                  <td className="px-3 py-1 text-zinc-400">{formatVhdlType(sig.type)}</td>
+                  <td className="px-3 py-1 text-zinc-300">{formatValue(val, 'bin')}</td>
+                  <td className="px-3 py-1 text-[#e0a43b]">{formatValue(val, 'hex')}</td>
+                  <td className="px-3 py-1 text-emerald-400">{formatValue(val, 'dec')}</td>
                 </tr>
               );
             })}
@@ -122,11 +124,16 @@ export const SignalsConsoleView: React.FC<SignalsConsoleViewProps> = ({
       </div>
 
       {/* Simulation Report / Assert Console */}
-      <div className="h-36 shrink-0 border-t border-slate-800 bg-[#0f1623] flex flex-col">
-        <div className="flex items-center justify-between border-b border-slate-800 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+      <div className="h-36 shrink-0 border-t border-[#22262e] bg-[#12151b] flex flex-col">
+        <div className="flex items-center justify-between border-b border-[#22262e] px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
           <div className="flex items-center gap-1.5">
             <Terminal className="h-3.5 w-3.5 text-[#e0a43b]" />
             <span>Simulations-Konsole ({logs.length})</span>
+            {onJumpToTime && logs.length > 0 && (
+              <span className="ml-1 text-[10px] font-normal normal-case text-zinc-500">
+                (Klick springt in Waveform)
+              </span>
+            )}
           </div>
           {(() => {
             const errCount = logs.filter((l) => l.severity === 'error').length;
@@ -155,27 +162,39 @@ export const SignalsConsoleView: React.FC<SignalsConsoleViewProps> = ({
             return null;
           })()}
         </div>
-        <div className="flex-1 overflow-y-auto p-2 font-mono text-[11px] space-y-1">
+        <div className="flex-1 overflow-y-auto bg-[#0c0e12] p-2 font-mono text-[11px] space-y-1">
           {logs.length === 0 ? (
-            <div className="text-slate-500">
+            <div className="text-zinc-500">
               Keine VHDL report/assert Meldungen.
             </div>
           ) : (
             logs.map((l) => (
-              <div key={l.id} className="flex gap-2">
-                <span className="text-slate-500 shrink-0">[{l.timeNs}ns]</span>
-                <span className="text-cyan-400 shrink-0">{l.source}:</span>
+              <div
+                key={l.id}
+                onClick={() => onJumpToTime?.(l.timeNs)}
+                title={onJumpToTime ? `Waveform-Cursor auf ${l.timeNs}ns setzen` : undefined}
+                className={`group flex items-center gap-2 rounded px-1.5 py-0.5 ${
+                  onJumpToTime ? 'cursor-pointer hover:bg-[#181c24]' : ''
+                }`}
+              >
+                <span className="text-zinc-500 shrink-0">[{l.timeNs}ns]</span>
+                <span className="text-[#e0a43b] shrink-0">{l.source}:</span>
                 <span
                   className={
                     l.severity === 'error'
                       ? 'text-rose-300'
                       : l.severity === 'warning'
                         ? 'text-amber-300'
-                        : 'text-slate-200'
+                        : 'text-zinc-200'
                   }
                 >
                   {l.message}
                 </span>
+                {onJumpToTime && (
+                  <span className="ml-auto hidden text-[10px] text-zinc-500 group-hover:inline">
+                    -&gt; Waveform
+                  </span>
+                )}
               </div>
             ))
           )}

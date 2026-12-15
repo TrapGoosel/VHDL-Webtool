@@ -307,6 +307,22 @@ export class VhdlSimulator {
     this.pushLog(severity, source, message);
   }
 
+  public evalIntInInstance(
+    inst: ElaboratedInstance,
+    expr: Expr,
+    vars?: Map<string, VhdlValue>
+  ): number {
+    return evalIntConst(expr, this.makeInstanceScope(inst, vars));
+  }
+
+  public evalBoolInInstance(
+    inst: ElaboratedInstance,
+    expr: Expr,
+    vars?: Map<string, VhdlValue>
+  ): boolean {
+    return this.isTruthy(evalExpr(expr, this.makeInstanceScope(inst, vars)));
+  }
+
   public loadExternalRun(
     times: number[],
     cycles: number[],

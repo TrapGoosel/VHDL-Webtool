@@ -226,8 +226,19 @@ export function runTestbenchSimulation(
   let tbHalfPeriodNs = 5;
   const stimProcs: Extract<ConcurrentStmt, { kind: 'process' }>[] = [];
 
+  const containsWait = (stmts: SequentialStmt[]): boolean =>
+    stmts.some((s) => {
+      if (s.kind === 'wait') return true;
+      if (s.kind === 'for_loop' || s.kind === 'while_loop') return containsWait(s.stmts);
+      if (s.kind === 'if') {
+        return s.branches.some((b) => containsWait(b.stmts)) || containsWait(s.elseStmts);
+      }
+      if (s.kind === 'case') return s.alternatives.some((a) => containsWait(a.stmts));
+      return false;
+    });
+
   for (const p of procs) {
-    const hasWaitFor = p.stmts.some((s) => s.kind === 'wait' && s.waitForNs !== undefined);
+    const hasWaitFor = containsWait(p.stmts);
     const assigns = p.stmts.filter((s) => s.kind === 'seq_signal_assign');
     const waits = p.stmts.filter((s) => s.kind === 'wait');
     if (
@@ -395,62 +406,114 @@ export function runTestbenchSimulation(
     checkSeqIds(p.stmts, locals);
   }
 
-  // Flatten stimulus statements into chunks separated by `wait`
-  interface StimChunk {
-    stmts: SequentialStmt[];
-    waitNs: number;
-    stopAfter: boolean;
-  }
+  // Recursive runtime stepper supporting `wait for` inside `for`, `while`, `if`, and `case`
+  let stepsExecuted = 0;
+  const maxSteps = 256;
 
-  const flattenStim = (stmts: SequentialStmt[]): StimChunk[] => {
-    const chunks: StimChunk[] = [];
-    let cur: SequentialStmt[] = [];
-
-    for (const st of stmts) {
-      if (st.kind === 'wait') {
-        chunks.push({
-          stmts: cur,
-          waitNs: st.waitForNs ?? 0,
-          stopAfter: st.waitForNs === undefined,
-        });
-        cur = [];
-        if (st.waitForNs === undefined) break;
-      } else {
-        cur.push(st);
+  const advanceTime = (waitNs: number) => {
+    if (waitNs <= 0) return;
+    if (tbClockSignal) {
+      const halfSteps = Math.max(1, Math.min(20, Math.round(waitNs / tbHalfPeriodNs)));
+      for (let h = 0; h < halfSteps; h++) {
+        sim.toggleTestbenchSignal(root, tbClockSignal, tbHalfPeriodNs);
       }
+    } else {
+      sim.advanceTimeAndSnapshot(waitNs);
     }
-    if (cur.length > 0) {
-      chunks.push({ stmts: cur, waitNs: 0, stopAfter: true });
-    }
-    return chunks;
   };
 
-  let stepsExecuted = 0;
-  const maxSteps = 120;
+  const runStimBlock = (stmts: SequentialStmt[], vars: Map<string, VhdlValue>): boolean => {
+    let pending: SequentialStmt[] = [];
+
+    const flushPending = () => {
+      if (pending.length > 0) {
+        sim.executeExternalSeqStatements(root, pending, vars);
+        pending = [];
+      }
+    };
+
+    for (const st of stmts) {
+      if (stepsExecuted >= maxSteps) {
+        flushPending();
+        return true;
+      }
+
+      if (st.kind === 'wait') {
+        flushPending();
+        stepsExecuted++;
+        if (st.waitForNs === undefined) {
+          return true;
+        }
+        advanceTime(st.waitForNs);
+      } else if (st.kind === 'for_loop' && containsWait(st.stmts)) {
+        flushPending();
+        const l = sim.evalIntInInstance(root, st.left, vars);
+        const r = sim.evalIntInInstance(root, st.right, vars);
+        const step = st.dir === 'downto' ? -1 : 1;
+        const paramKey = st.param.toLowerCase();
+        let iter = 0;
+        for (
+          let v = l;
+          (st.dir === 'downto' ? v >= r : v <= r) && iter < 256 && stepsExecuted < maxSteps;
+          v += step
+        ) {
+          vars.set(paramKey, { kind: 'integer', val: v });
+          const halted = runStimBlock(st.stmts, vars);
+          iter++;
+          if (halted) {
+            vars.delete(paramKey);
+            return true;
+          }
+        }
+        vars.delete(paramKey);
+      } else if (st.kind === 'while_loop' && containsWait(st.stmts)) {
+        flushPending();
+        let iter = 0;
+        while (
+          sim.evalBoolInInstance(root, st.cond, vars) &&
+          iter < 256 &&
+          stepsExecuted < maxSteps
+        ) {
+          const halted = runStimBlock(st.stmts, vars);
+          iter++;
+          if (halted) return true;
+        }
+      } else if (
+        st.kind === 'if' &&
+        (st.branches.some((b) => containsWait(b.stmts)) || containsWait(st.elseStmts))
+      ) {
+        flushPending();
+        let taken = false;
+        for (const br of st.branches) {
+          if (sim.evalBoolInInstance(root, br.cond, vars)) {
+            taken = true;
+            if (runStimBlock(br.stmts, vars)) return true;
+            break;
+          }
+        }
+        if (!taken && st.elseStmts.length > 0) {
+          if (runStimBlock(st.elseStmts, vars)) return true;
+        }
+      } else {
+        pending.push(st);
+      }
+    }
+
+    if (pending.length > 0) {
+      flushPending();
+      stepsExecuted++;
+    }
+    return false;
+  };
 
   for (const proc of stimProcs) {
-    const chunks = flattenStim(proc.stmts);
     const vars = new Map<string, VhdlValue>();
-
-    for (const chunk of chunks) {
-      if (stepsExecuted >= maxSteps) break;
-      if (chunk.stmts.length > 0) {
-        sim.executeExternalSeqStatements(root, chunk.stmts, vars);
+    for (const v of proc.vars) {
+      for (const n of v.names) {
+        vars.set(n.toLowerCase(), { kind: 'integer', val: 0 });
       }
-      stepsExecuted++;
-
-      if (chunk.waitNs > 0) {
-        if (tbClockSignal) {
-          const halfSteps = Math.max(1, Math.min(20, Math.round(chunk.waitNs / tbHalfPeriodNs)));
-          for (let h = 0; h < halfSteps; h++) {
-            sim.toggleTestbenchSignal(root, tbClockSignal, tbHalfPeriodNs);
-          }
-        } else {
-          sim.advanceTimeAndSnapshot(chunk.waitNs);
-        }
-      }
-      if (chunk.stopAfter) break;
     }
+    runStimBlock(proc.stmts, vars);
   }
 
   const assertionErrors = sim.logs.filter((l) => l.severity === 'error').length;

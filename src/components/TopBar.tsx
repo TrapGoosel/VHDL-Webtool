@@ -1,6 +1,9 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Archive,
+  BookOpen,
+  Check,
   CheckCircle2,
   Code2,
   Download,
@@ -10,9 +13,11 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Share2,
   StepForward,
   Upload,
 } from 'lucide-react';
+import { HkaLogo } from './HkaLogo';
 import { ExampleProject } from '../examples/projects';
 import { SynthTarget, VhdlStandard } from '../vhdl/types';
 
@@ -56,6 +61,9 @@ interface TopBarProps {
   onImportFiles: (files: FileList) => void;
   onExportJson: () => void;
   onExportVcd: () => void;
+  onExportZip: () => void;
+  onShareUrl: () => Promise<boolean> | boolean;
+  onOpenGuide: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -98,8 +106,12 @@ export const TopBar: React.FC<TopBarProps> = ({
   onImportFiles,
   onExportJson,
   onExportVcd,
+  onExportZip,
+  onShareUrl,
+  onOpenGuide,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [copiedShare, setCopiedShare] = useState(false);
 
   return (
     <header className="shrink-0 border-b border-[#22262e] bg-[#12151b] text-xs select-none">
@@ -111,9 +123,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             title="Zur Startseite (Dashboard)"
             className="flex items-center gap-2 rounded px-1.5 py-0.5 hover:bg-[#1a1e27] transition"
           >
-            <span className="rounded border border-[#e0a43b]/70 px-1.5 py-0.5 font-mono text-[11px] font-semibold tracking-wider text-[#e0a43b]">
-              HKA
-            </span>
+            <HkaLogo className="h-4 w-auto shrink-0" />
             <span className="font-semibold text-zinc-100 text-[12px]">
               Labor Digitaltechnik
             </span>
@@ -211,7 +221,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               onChange={(e) => onChangeTarget(e.target.value as SynthTarget)}
               className="rounded border border-[#e0a43b]/60 bg-[#12151b] px-1.5 py-0.5 text-[11px] font-medium text-zinc-100 focus:outline-none cursor-pointer"
             >
-              <option value="xilinx-7">Xilinx 7-Series</option>
+              <option value="xilinx-7">Cmod A7-15T (xc7a15t)</option>
               <option value="generic">Generic RTL</option>
             </select>
           </div>
@@ -254,6 +264,43 @@ export const TopBar: React.FC<TopBarProps> = ({
           >
             <Download className="h-3.5 w-3.5" />
             <span>VCD</span>
+          </button>
+
+          <button
+            onClick={onExportZip}
+            title="Vivado-Ordnerstruktur (src/, constraints/, sim/) als ZIP laden"
+            className="flex h-7 items-center gap-1 rounded border border-[#2a2f3a] bg-[#181c24] px-2 text-zinc-200 hover:border-[#e0a43b]/60 hover:text-white transition"
+          >
+            <Archive className="h-3.5 w-3.5 text-[#e0a43b]" />
+            <span>ZIP</span>
+          </button>
+
+          <button
+            onClick={async () => {
+              const ok = await onShareUrl();
+              if (ok) {
+                setCopiedShare(true);
+                window.setTimeout(() => setCopiedShare(false), 1800);
+              }
+            }}
+            title="Projekt als Link kopieren (ohne Server)"
+            className="flex h-7 items-center gap-1 rounded border border-[#2a2f3a] bg-[#181c24] px-2 text-zinc-200 hover:border-[#e0a43b]/60 hover:text-white transition"
+          >
+            {copiedShare ? (
+              <Check className="h-3.5 w-3.5 text-emerald-400" />
+            ) : (
+              <Share2 className="h-3.5 w-3.5 text-[#e0a43b]" />
+            )}
+            <span>{copiedShare ? 'Kopiert' : 'Teilen'}</span>
+          </button>
+
+          <button
+            onClick={onOpenGuide}
+            title="Handbuch & Funktions-Guide öffnen"
+            className="flex h-7 items-center gap-1 rounded border border-[#2a2f3a] bg-[#181c24] px-2 text-zinc-200 hover:border-[#e0a43b]/60 hover:text-white transition"
+          >
+            <BookOpen className="h-3.5 w-3.5 text-[#e0a43b]" />
+            <span>Guide</span>
           </button>
         </div>
       </div>

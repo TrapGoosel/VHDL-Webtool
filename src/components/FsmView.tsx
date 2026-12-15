@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { GitBranch } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Download, GitBranch } from 'lucide-react';
+import { exportSvgElement } from '../vhdl/exportUtils';
 import { ExtractedFsm, VhdlValue } from '../vhdl/types';
 
 interface FsmViewProps {
@@ -14,6 +15,7 @@ export const FsmView: React.FC<FsmViewProps> = ({
   selectedInstancePath,
 }) => {
   const [selectedFsmId, setSelectedFsmId] = useState<string>('');
+  const svgRef = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
     const matchInInstance = fsms.find((f) => f.instancePath === selectedInstancePath);
@@ -26,13 +28,13 @@ export const FsmView: React.FC<FsmViewProps> = ({
 
   if (fsms.length === 0) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-2 bg-[#080c13] text-slate-500 p-6 text-center">
-        <GitBranch className="h-8 w-8 text-slate-600" />
-        <div className="text-sm font-medium text-slate-300">
+      <div className="flex h-full flex-col items-center justify-center gap-2 bg-[#0c0e12] text-zinc-500 p-6 text-center">
+        <GitBranch className="h-8 w-8 text-zinc-600" />
+        <div className="text-sm font-medium text-zinc-300">
           Keine Finite State Machine (Enum-Zustandsautomat) im Design erkannt.
         </div>
-        <div className="text-xs max-w-md text-slate-500">
-          Definiere einen Enum-Typ wie <code className="text-cyan-400">type t_state is (IDLE, RUN, DONE);</code> und verwende ihn in einem <code className="text-cyan-400">case state is</code> Block, um das Live-Zustandsdiagramm zu sehen.
+        <div className="text-xs max-w-md text-zinc-500">
+          Definiere einen Enum-Typ wie <code className="text-[#e0a43b]">type t_state is (IDLE, RUN, DONE);</code> und verwende ihn in einem <code className="text-[#e0a43b]">case state is</code> Block, um das Live-Zustandsdiagramm zu sehen.
         </div>
       </div>
     );
@@ -72,6 +74,36 @@ export const FsmView: React.FC<FsmViewProps> = ({
           <span className="rounded bg-emerald-500/15 border border-emerald-500/40 px-2 py-0.5 font-bold text-emerald-300">
             {activeStateName || '-'}
           </span>
+          <button
+            onClick={() =>
+              svgRef.current &&
+              exportSvgElement(svgRef.current, `${fsm.entityName}_fsm`, 'svg', {
+                bgColor: '#0a0c10',
+                width: fsm.width,
+                height: fsm.height,
+              })
+            }
+            className="flex items-center gap-1 rounded border border-[#2a2f3a] bg-[#181c24] px-1.5 py-0.5 text-[10px] font-sans text-zinc-300 hover:border-[#e0a43b]/60 hover:text-white"
+            title="FSM als SVG exportieren"
+          >
+            <Download className="h-3 w-3" />
+            <span>SVG</span>
+          </button>
+          <button
+            onClick={() =>
+              svgRef.current &&
+              exportSvgElement(svgRef.current, `${fsm.entityName}_fsm`, 'png', {
+                bgColor: '#0a0c10',
+                width: fsm.width,
+                height: fsm.height,
+              })
+            }
+            className="flex items-center gap-1 rounded border border-[#2a2f3a] bg-[#181c24] px-1.5 py-0.5 text-[10px] font-sans text-zinc-300 hover:border-[#e0a43b]/60 hover:text-white"
+            title="FSM als PNG exportieren"
+          >
+            <Download className="h-3 w-3" />
+            <span>PNG</span>
+          </button>
         </div>
       </div>
 
@@ -86,6 +118,7 @@ export const FsmView: React.FC<FsmViewProps> = ({
           }}
         >
           <svg
+            ref={svgRef}
             viewBox={`0 0 ${fsm.width} ${fsm.height}`}
             className="w-full h-full max-h-full"
           >

@@ -7,7 +7,7 @@ import {
   VhdlStandard,
 } from '../vhdl/types';
 import { DesignPortDraft, generateDesignVhdl, generateTestbenchVhdl } from '../vhdl/testbench';
-import { generateXdcTemplate } from '../vhdl/xdc';
+import { FpgaBoardId, generateXdcTemplate } from '../vhdl/xdc';
 
 interface AddSourceModalProps {
   initialCategory: FileCategory;
@@ -37,9 +37,9 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
 
   // Constraint source state
   const [xdcFileName, setXdcFileName] = useState(
-    `basys3_${rootInstance?.entityName ?? 'constraints'}.xdc`
+    `cmod_a7_${rootInstance?.entityName ?? 'constraints'}.xdc`
   );
-  const [board, setBoard] = useState<'basys3' | 'nexys-a7'>('basys3');
+  const [board, setBoard] = useState<FpgaBoardId>('cmod-a7-15t');
   const [autoMapXdc, setAutoMapXdc] = useState(true);
 
   // Simulation source state
@@ -59,7 +59,10 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
     }
     if (category === 'constraint') {
       if (!autoMapXdc || !rootInstance) {
-        return `## Xilinx 7-Series Constraints (${board === 'basys3' ? 'Basys 3' : 'Nexys A7'})\n## set_property -dict { PACKAGE_PIN W5 IOSTANDARD LVCMOS33 } [get_ports { clk }]\n`;
+        if (board === 'cmod-a7-15t') {
+          return `## Xilinx 7-Series Constraints (Digilent Cmod A7-15T - xc7a15tcpg236-1)\n## set_property -dict { PACKAGE_PIN L17 IOSTANDARD LVCMOS33 } [get_ports { clk }]\n`;
+        }
+        return `## Xilinx 7-Series Constraints (${board === 'basys3' ? 'Basys 3 - xc7a35tcpg236-1' : 'Nexys A7 - xc7a100tcsg324-1'})\n## set_property -dict { PACKAGE_PIN W5 IOSTANDARD LVCMOS33 } [get_ports { clk }]\n`;
       }
       const rootPorts = Array.from(rootInstance.signals.values()).filter((s) => s.isPort);
       return generateXdcTemplate(rootInstance.entityName, rootPorts, board);
@@ -372,9 +375,10 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
                 <label className="block text-zinc-400 mb-1">Xilinx 7-Series Board</label>
                 <select
                   value={board}
-                  onChange={(e) => setBoard(e.target.value as 'basys3' | 'nexys-a7')}
+                  onChange={(e) => setBoard(e.target.value as FpgaBoardId)}
                   className="w-full rounded border border-[#2a2f3a] bg-[#12151b] px-2.5 py-1.5 font-mono text-zinc-100 focus:border-[#e0a43b] focus:outline-none"
                 >
+                  <option value="cmod-a7-15t">Digilent Cmod A7-15T (xc7a15tcpg236-1)</option>
                   <option value="basys3">Digilent Basys 3 (xc7a35tcpg236-1)</option>
                   <option value="nexys-a7">Digilent Nexys A7 (xc7a100tcsg324-1)</option>
                 </select>

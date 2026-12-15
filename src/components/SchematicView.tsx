@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronRight,
   Cpu,
+  Download,
   Maximize2,
   Minimize2,
   MousePointerClick,
@@ -10,6 +11,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { exportSvgElement } from '../vhdl/exportUtils';
 import {
   ElaboratedInstance,
   SchematicEdge,
@@ -189,6 +191,7 @@ export const SchematicView: React.FC<SchematicViewProps> = ({
   onToggleMaximize,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 20, y: 20 });
   const zoomRef = useRef(zoom);
@@ -832,6 +835,22 @@ export const SchematicView: React.FC<SchematicViewProps> = ({
             >
               <Scan className="h-3.5 w-3.5" />
             </button>
+            <button
+              onClick={() =>
+                svgRef.current &&
+                exportSvgElement(svgRef.current, `${graph.entityName}_schematic`, 'svg', {
+                  bgColor: '#0a0c10',
+                  width: graph.width,
+                  height: graph.height,
+                  stripPanZoom: true,
+                })
+              }
+              className="flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] text-zinc-300 hover:bg-[#1a1e27] hover:text-white"
+              title="Schaltplan als SVG exportieren"
+            >
+              <Download className="h-3 w-3" />
+              <span>SVG</span>
+            </button>
             {onToggleMaximize && (
               <button
                 onClick={onToggleMaximize}
@@ -880,7 +899,7 @@ export const SchematicView: React.FC<SchematicViewProps> = ({
           onMouseUp={() => setDragging(null)}
           onMouseLeave={() => setDragging(null)}
         >
-          <svg className="h-full w-full">
+          <svg ref={svgRef} className="h-full w-full">
             <defs>
               <filter id="glow-green" x="-30%" y="-30%" width="160%" height="160%">
                 <feGaussianBlur stdDeviation="2.5" result="blur" />

@@ -132,6 +132,22 @@ export function parseXdcFiles(files: VhdlFile[]): XdcParseResult {
   return { pinConstraints, clockConstraints, diagnostics };
 }
 
+export type FpgaBoardId = 'cmod-a7-15t' | 'basys3' | 'nexys-a7';
+
+// Verified Digilent Cmod A7-15T (xc7a15tcpg236-1) pins from Cmod-A7-Master.xdc
+const CMOD_A7_BTN = ['A18', 'B18'];
+const CMOD_A7_LED = ['A17', 'C16'];
+const CMOD_A7_JA = ['G17', 'G19', 'N18', 'L18', 'H17', 'H19', 'J19', 'K18'];
+const CMOD_A7_DIP_IN = [
+  'M3', 'L3', 'A16', 'K3', 'C15', 'H1', 'A15', 'B15',
+  'A14', 'J3', 'J1', 'K2', 'L1', 'L2', 'M1', 'N3',
+  'P3', 'M2', 'N1', 'N2', 'P1',
+];
+const CMOD_A7_DIP_OUT = [
+  'R3', 'T3', 'R2', 'T1', 'T2', 'U1', 'W2', 'V2',
+  'W3', 'V3', 'W5', 'V4', 'U4', 'V5',
+];
+
 const BASYS3_SW = ['V17', 'V16', 'W16', 'W17', 'W15', 'V15', 'W14', 'W13', 'V2', 'T3', 'T2', 'R3', 'W2', 'U1', 'T1', 'R2'];
 const BASYS3_LED = ['U16', 'E19', 'U19', 'V19', 'W18', 'U15', 'U14', 'V14', 'V13', 'V3', 'W3', 'U3', 'P3', 'N3', 'P1', 'L1'];
 const BASYS3_BTN = ['U18', 'T18', 'W19', 'T17', 'U17'];
@@ -145,34 +161,76 @@ const NEXYS_SEG = ['T10', 'R10', 'K16', 'K13', 'P15', 'T11', 'L18'];
 export function generateXdcTemplate(
   entityName: string,
   ports: ResolvedSignalInfo[],
-  board: 'basys3' | 'nexys-a7' = 'basys3'
+  board: FpgaBoardId = 'cmod-a7-15t'
 ): string {
-  const swPins = board === 'basys3' ? BASYS3_SW : NEXYS_SW;
-  const ledPins = board === 'basys3' ? BASYS3_LED : NEXYS_LED;
-  const btnPins = board === 'basys3' ? BASYS3_BTN : NEXYS_BTN;
-  const segPins = board === 'basys3' ? BASYS3_SEG : NEXYS_SEG;
-  const clkPin = board === 'basys3' ? 'W5' : 'E3';
-  const part = board === 'basys3' ? 'xc7a35tcpg236-1' : 'xc7a100tcsg324-1';
-  const boardName = board === 'basys3' ? 'Digilent Basys 3' : 'Digilent Nexys A7-100T';
+  const isCmod = board === 'cmod-a7-15t';
+  const swPins = isCmod ? CMOD_A7_DIP_IN : board === 'basys3' ? BASYS3_SW : NEXYS_SW;
+  const ledPins = isCmod
+    ? [...CMOD_A7_LED, ...CMOD_A7_DIP_OUT, ...CMOD_A7_DIP_IN]
+    : board === 'basys3'
+      ? BASYS3_LED
+      : NEXYS_LED;
+  const btnPins = isCmod
+    ? [...CMOD_A7_BTN, ...CMOD_A7_DIP_IN]
+    : board === 'basys3'
+      ? BASYS3_BTN
+      : NEXYS_BTN;
+  const segPins = isCmod
+    ? [...CMOD_A7_JA, ...CMOD_A7_DIP_OUT]
+    : board === 'basys3'
+      ? BASYS3_SEG
+      : NEXYS_SEG;
+  const fallbackPool = isCmod
+    ? [...CMOD_A7_DIP_IN, ...CMOD_A7_DIP_OUT, ...CMOD_A7_JA]
+    : [...swPins, ...ledPins, ...btnPins];
+
+  const clkPin = isCmod ? 'L17' : board === 'basys3' ? 'W5' : 'E3';
+  const clkPeriod = isCmod ? '83.33' : '10.00';
+  const clkHalf = isCmod ? '41.66' : '5';
+  const part = isCmod
+    ? 'xc7a15tcpg236-1'
+    : board === 'basys3'
+      ? 'xc7a35tcpg236-1'
+      : 'xc7a100tcsg324-1';
+  const boardName = isCmod
+    ? 'Digilent Cmod A7-15T'
+    : board === 'basys3'
+      ? 'Digilent Basys 3'
+      : 'Digilent Nexys A7-100T';
+
+  const usedPins = new Set<string>();
+  const takePin = (preferred: string[], fallback: string[] = fallbackPool): string => {
+    for (const p of preferred) {
+      if (!usedPins.has(p)) {
+        usedPins.add(p);
+        return p;
+      }
+    }
+    for (const p of fallback) {
+      if (!usedPins.has(p)) {
+        usedPins.add(p);
+        return p;
+      }
+    }
+    return preferred[0] ?? 'A14';
+  };
 
   const lines: string[] = [
     `## Xilinx 7-Series Constraints (${boardName} - ${part})`,
     `## Top-Level Entity: ${entityName || 'top_level'} - Labor Digitaltechnik HKA`,
+    ...(isCmod ? [`## Hinweis: Cmod A7-15T hat 12 MHz sysclk (L17), 2 Taster (A18/B18), 2 LEDs (A17/C16) + RGB + DIP/Pmod JA`] : []),
     '',
   ];
-
-  let swIdx = 0;
-  let ledIdx = 0;
-  let btnIdx = 0;
 
   for (const p of ports) {
     if (!p.isPort) continue;
     const lower = p.name.toLowerCase();
 
-    if (p.isClock || lower === 'clk' || lower === 'clock') {
-      lines.push(`## Clock (${p.name})`);
+    if (p.isClock || lower === 'clk' || lower === 'clock' || lower === 'sysclk') {
+      usedPins.add(clkPin);
+      lines.push(`## Clock (${p.name}${isCmod ? ', 12 MHz' : ''})`);
       lines.push(`set_property -dict { PACKAGE_PIN ${clkPin} IOSTANDARD LVCMOS33 } [get_ports { ${p.name} }]`);
-      lines.push(`create_clock -add -name sys_clk_pin -period 10.00 -waveform {0 5} [get_ports { ${p.name} }]`);
+      lines.push(`create_clock -add -name sys_clk_pin -period ${clkPeriod} -waveform {0 ${clkHalf}} [get_ports { ${p.name} }]`);
       lines.push('');
       continue;
     }
@@ -182,27 +240,32 @@ export function generateXdcTemplate(
       const hi = p.type.high;
       lines.push(`## Bus ${p.name}(${hi} ${p.type.dir} ${lo})`);
       for (let b = lo; b <= hi; b++) {
-        let pin = 'A14';
+        let pin: string;
         if (/seg|disp/i.test(lower)) {
-          pin = segPins[(b - lo) % segPins.length];
+          pin = takePin(segPins);
         } else if (p.direction === 'out' || p.direction === 'buffer' || /led|out|res/i.test(lower)) {
-          pin = ledPins[ledIdx++ % ledPins.length];
+          pin = takePin(ledPins);
         } else {
-          pin = swPins[swIdx++ % swPins.length];
+          pin = takePin(swPins);
         }
         lines.push(`set_property -dict { PACKAGE_PIN ${pin} IOSTANDARD LVCMOS33 } [get_ports { ${p.name}[${b}] }]`);
       }
       lines.push('');
     } else {
-      let pin = 'V17';
-      if (/btn|rst|reset|req|key|step|load/i.test(lower)) {
-        pin = btnPins[btnIdx++ % btnPins.length];
+      let pin: string;
+      let comment = '';
+      if (isCmod && (p.direction === 'out' || p.direction === 'buffer') && /(red|rot|green|gruen|blue|blau)/.test(lower)) {
+        const rgbPin = /(red|rot)/.test(lower) ? 'C17' : /(green|gruen)/.test(lower) ? 'B16' : 'B17';
+        pin = takePin([rgbPin, ...ledPins]);
+        if (pin === rgbPin) comment = ' # Cmod A7 RGB LED (active-low)';
+      } else if (/btn|rst|reset|req|key|step|load/i.test(lower)) {
+        pin = takePin(btnPins);
       } else if (p.direction === 'out' || p.direction === 'buffer') {
-        pin = ledPins[ledIdx++ % ledPins.length];
+        pin = takePin(ledPins);
       } else {
-        pin = swPins[swIdx++ % swPins.length];
+        pin = takePin(swPins);
       }
-      lines.push(`set_property -dict { PACKAGE_PIN ${pin} IOSTANDARD LVCMOS33 } [get_ports { ${p.name} }]`);
+      lines.push(`set_property -dict { PACKAGE_PIN ${pin} IOSTANDARD LVCMOS33 } [get_ports { ${p.name} }]${comment}`);
     }
   }
 

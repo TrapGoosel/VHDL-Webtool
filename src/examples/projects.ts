@@ -267,30 +267,30 @@ end architecture structural;
       },
       {
         id: 'ampel-xdc',
-        name: 'basys3_ampel.xdc',
+        name: 'cmod_a7_ampel.xdc',
         category: 'constraint',
-        content: `## Digilent Basys 3 (Xilinx Artix-7 xc7a35tcpg236-1)
-## Labor Digitaltechnik HKA — Ampelsteuerung
+        content: `## Digilent Cmod A7-15T (Xilinx Artix-7 xc7a15tcpg236-1)
+## Labor Digitaltechnik HKA - Ampelsteuerung
 
-set_property -dict { PACKAGE_PIN W5  IOSTANDARD LVCMOS33 } [get_ports { clk }]
-create_clock -add -name sys_clk_pin -period 10.00 -waveform {0 5} [get_ports { clk }]
+set_property -dict { PACKAGE_PIN L17 IOSTANDARD LVCMOS33 } [get_ports { clk }]
+create_clock -add -name sys_clk_pin -period 83.33 -waveform {0 41.66} [get_ports { clk }]
 
-set_property -dict { PACKAGE_PIN U18 IOSTANDARD LVCMOS33 } [get_ports { rst }]
-set_property -dict { PACKAGE_PIN T18 IOSTANDARD LVCMOS33 } [get_ports { ped_req }]
-set_property -dict { PACKAGE_PIN V17 IOSTANDARD LVCMOS33 } [get_ports { night_mode }]
+set_property -dict { PACKAGE_PIN A18 IOSTANDARD LVCMOS33 } [get_ports { rst }]
+set_property -dict { PACKAGE_PIN B18 IOSTANDARD LVCMOS33 } [get_ports { ped_req }]
+set_property -dict { PACKAGE_PIN M3  IOSTANDARD LVCMOS33 } [get_ports { night_mode }]
 
-set_property -dict { PACKAGE_PIN U16 IOSTANDARD LVCMOS33 } [get_ports { led_red }]
-set_property -dict { PACKAGE_PIN E19 IOSTANDARD LVCMOS33 } [get_ports { led_yellow }]
-set_property -dict { PACKAGE_PIN U19 IOSTANDARD LVCMOS33 } [get_ports { led_green }]
-set_property -dict { PACKAGE_PIN V19 IOSTANDARD LVCMOS33 } [get_ports { ped_green }]
+set_property -dict { PACKAGE_PIN C17 IOSTANDARD LVCMOS33 } [get_ports { led_red }]
+set_property -dict { PACKAGE_PIN A17 IOSTANDARD LVCMOS33 } [get_ports { led_yellow }]
+set_property -dict { PACKAGE_PIN B16 IOSTANDARD LVCMOS33 } [get_ports { led_green }]
+set_property -dict { PACKAGE_PIN C16 IOSTANDARD LVCMOS33 } [get_ports { ped_green }]
 
-set_property -dict { PACKAGE_PIN W7  IOSTANDARD LVCMOS33 } [get_ports { seg_out[6] }]
-set_property -dict { PACKAGE_PIN W6  IOSTANDARD LVCMOS33 } [get_ports { seg_out[5] }]
-set_property -dict { PACKAGE_PIN U8  IOSTANDARD LVCMOS33 } [get_ports { seg_out[4] }]
-set_property -dict { PACKAGE_PIN V8  IOSTANDARD LVCMOS33 } [get_ports { seg_out[3] }]
-set_property -dict { PACKAGE_PIN U5  IOSTANDARD LVCMOS33 } [get_ports { seg_out[2] }]
-set_property -dict { PACKAGE_PIN V5  IOSTANDARD LVCMOS33 } [get_ports { seg_out[1] }]
-set_property -dict { PACKAGE_PIN U7  IOSTANDARD LVCMOS33 } [get_ports { seg_out[0] }]
+set_property -dict { PACKAGE_PIN G17 IOSTANDARD LVCMOS33 } [get_ports { seg_out[6] }]
+set_property -dict { PACKAGE_PIN G19 IOSTANDARD LVCMOS33 } [get_ports { seg_out[5] }]
+set_property -dict { PACKAGE_PIN N18 IOSTANDARD LVCMOS33 } [get_ports { seg_out[4] }]
+set_property -dict { PACKAGE_PIN L18 IOSTANDARD LVCMOS33 } [get_ports { seg_out[3] }]
+set_property -dict { PACKAGE_PIN H17 IOSTANDARD LVCMOS33 } [get_ports { seg_out[2] }]
+set_property -dict { PACKAGE_PIN H19 IOSTANDARD LVCMOS33 } [get_ports { seg_out[1] }]
+set_property -dict { PACKAGE_PIN J19 IOSTANDARD LVCMOS33 } [get_ports { seg_out[0] }]
 `,
       },
       {
@@ -547,18 +547,18 @@ end architecture rtl;
       },
       {
         id: 'cpu-xdc',
-        name: 'basys3_cpu.xdc',
+        name: 'cmod_a7_cpu.xdc',
         category: 'constraint',
-        content: `## Digilent Basys 3 (Xilinx Artix-7 xc7a35tcpg236-1)
-set_property -dict { PACKAGE_PIN W5  IOSTANDARD LVCMOS33 } [get_ports { clk }]
-create_clock -add -name sys_clk_pin -period 10.00 -waveform {0 5} [get_ports { clk }]
-set_property -dict { PACKAGE_PIN U18 IOSTANDARD LVCMOS33 } [get_ports { rst }]
-set_property -dict { PACKAGE_PIN T18 IOSTANDARD LVCMOS33 } [get_ports { step_en }]
-set_property -dict { PACKAGE_PIN V17 IOSTANDARD LVCMOS33 } [get_ports { opcode[0] }]
-set_property -dict { PACKAGE_PIN V16 IOSTANDARD LVCMOS33 } [get_ports { opcode[1] }]
-set_property -dict { PACKAGE_PIN W16 IOSTANDARD LVCMOS33 } [get_ports { opcode[2] }]
-set_property -dict { PACKAGE_PIN U16 IOSTANDARD LVCMOS33 } [get_ports { zero_flag }]
-set_property -dict { PACKAGE_PIN E19 IOSTANDARD LVCMOS33 } [get_ports { carry_out }]
+        content: `## Digilent Cmod A7-15T (Xilinx Artix-7 xc7a15tcpg236-1)
+set_property -dict { PACKAGE_PIN L17 IOSTANDARD LVCMOS33 } [get_ports { clk }]
+create_clock -add -name sys_clk_pin -period 83.33 -waveform {0 41.66} [get_ports { clk }]
+set_property -dict { PACKAGE_PIN A18 IOSTANDARD LVCMOS33 } [get_ports { rst }]
+set_property -dict { PACKAGE_PIN B18 IOSTANDARD LVCMOS33 } [get_ports { step_en }]
+set_property -dict { PACKAGE_PIN M3  IOSTANDARD LVCMOS33 } [get_ports { opcode[0] }]
+set_property -dict { PACKAGE_PIN L3  IOSTANDARD LVCMOS33 } [get_ports { opcode[1] }]
+set_property -dict { PACKAGE_PIN A16 IOSTANDARD LVCMOS33 } [get_ports { opcode[2] }]
+set_property -dict { PACKAGE_PIN A17 IOSTANDARD LVCMOS33 } [get_ports { zero_flag }]
+set_property -dict { PACKAGE_PIN C16 IOSTANDARD LVCMOS33 } [get_ports { carry_out }]
 `,
       },
       {
@@ -760,15 +760,15 @@ end architecture structural;
       },
       {
         id: 'bcd-xdc',
-        name: 'basys3_counter.xdc',
+        name: 'cmod_a7_counter.xdc',
         category: 'constraint',
-        content: `## Digilent Basys 3 (Xilinx Artix-7 xc7a35tcpg236-1)
-set_property -dict { PACKAGE_PIN W5  IOSTANDARD LVCMOS33 } [get_ports { clk }]
-create_clock -add -name sys_clk_pin -period 10.00 -waveform {0 5} [get_ports { clk }]
-set_property -dict { PACKAGE_PIN U18 IOSTANDARD LVCMOS33 } [get_ports { rst }]
-set_property -dict { PACKAGE_PIN V17 IOSTANDARD LVCMOS33 } [get_ports { en }]
-set_property -dict { PACKAGE_PIN V16 IOSTANDARD LVCMOS33 } [get_ports { up_down }]
-set_property -dict { PACKAGE_PIN U16 IOSTANDARD LVCMOS33 } [get_ports { carry_top }]
+        content: `## Digilent Cmod A7-15T (Xilinx Artix-7 xc7a15tcpg236-1)
+set_property -dict { PACKAGE_PIN L17 IOSTANDARD LVCMOS33 } [get_ports { clk }]
+create_clock -add -name sys_clk_pin -period 83.33 -waveform {0 41.66} [get_ports { clk }]
+set_property -dict { PACKAGE_PIN A18 IOSTANDARD LVCMOS33 } [get_ports { rst }]
+set_property -dict { PACKAGE_PIN M3  IOSTANDARD LVCMOS33 } [get_ports { en }]
+set_property -dict { PACKAGE_PIN L3  IOSTANDARD LVCMOS33 } [get_ports { up_down }]
+set_property -dict { PACKAGE_PIN A17 IOSTANDARD LVCMOS33 } [get_ports { carry_top }]
 `,
       },
     ],
@@ -808,7 +808,7 @@ led_q <= q_reg;
   {
     id: 'hka-latch-adder',
     name: '4-Bit Latch-Addierer (HKA Labor)',
-    subtitle: 'VHDL-2008 + Basys-3 XDC + Testbench (Half/Fulladder & Latch)',
+    subtitle: 'VHDL-2008 + Cmod A7-15T XDC + Testbench (Half/Fulladder & Latch)',
     topEntity: 'top_level',
     files: [
       {
@@ -959,24 +959,24 @@ end architecture Behavioral;
       },
       {
         id: 'hka-xdc',
-        name: 'basys3_adder.xdc',
+        name: 'cmod_a7_adder.xdc',
         category: 'constraint',
-        content: `## Digilent Basys 3 (Xilinx Artix-7 xc7a35tcpg236-1)
-## Labor Digitaltechnik HKA — 4-Bit Latch-Addierer
+        content: `## Digilent Cmod A7-15T (Xilinx Artix-7 xc7a15tcpg236-1)
+## Labor Digitaltechnik HKA - 4-Bit Latch-Addierer
 
-set_property -dict { PACKAGE_PIN W19 IOSTANDARD LVCMOS33 } [get_ports { btn0 }]
-set_property -dict { PACKAGE_PIN T17 IOSTANDARD LVCMOS33 } [get_ports { btn1 }]
+set_property -dict { PACKAGE_PIN A18 IOSTANDARD LVCMOS33 } [get_ports { btn0 }]
+set_property -dict { PACKAGE_PIN B18 IOSTANDARD LVCMOS33 } [get_ports { btn1 }]
 
-set_property -dict { PACKAGE_PIN V17 IOSTANDARD LVCMOS33 } [get_ports { switch[0] }]
-set_property -dict { PACKAGE_PIN V16 IOSTANDARD LVCMOS33 } [get_ports { switch[1] }]
-set_property -dict { PACKAGE_PIN W16 IOSTANDARD LVCMOS33 } [get_ports { switch[2] }]
-set_property -dict { PACKAGE_PIN W17 IOSTANDARD LVCMOS33 } [get_ports { switch[3] }]
+set_property -dict { PACKAGE_PIN M3  IOSTANDARD LVCMOS33 } [get_ports { switch[0] }]
+set_property -dict { PACKAGE_PIN L3  IOSTANDARD LVCMOS33 } [get_ports { switch[1] }]
+set_property -dict { PACKAGE_PIN A16 IOSTANDARD LVCMOS33 } [get_ports { switch[2] }]
+set_property -dict { PACKAGE_PIN K3  IOSTANDARD LVCMOS33 } [get_ports { switch[3] }]
 
-set_property -dict { PACKAGE_PIN U16 IOSTANDARD LVCMOS33 } [get_ports { led[0] }]
-set_property -dict { PACKAGE_PIN E19 IOSTANDARD LVCMOS33 } [get_ports { led[1] }]
-set_property -dict { PACKAGE_PIN U19 IOSTANDARD LVCMOS33 } [get_ports { led[2] }]
-set_property -dict { PACKAGE_PIN V19 IOSTANDARD LVCMOS33 } [get_ports { led[3] }]
-set_property -dict { PACKAGE_PIN W18 IOSTANDARD LVCMOS33 } [get_ports { led[4] }]
+set_property -dict { PACKAGE_PIN A17 IOSTANDARD LVCMOS33 } [get_ports { led[0] }]
+set_property -dict { PACKAGE_PIN C16 IOSTANDARD LVCMOS33 } [get_ports { led[1] }]
+set_property -dict { PACKAGE_PIN R3  IOSTANDARD LVCMOS33 } [get_ports { led[2] }]
+set_property -dict { PACKAGE_PIN T3  IOSTANDARD LVCMOS33 } [get_ports { led[3] }]
+set_property -dict { PACKAGE_PIN R2  IOSTANDARD LVCMOS33 } [get_ports { led[4] }]
 `,
       },
       {

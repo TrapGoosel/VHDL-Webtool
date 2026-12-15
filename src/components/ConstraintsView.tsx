@@ -5,12 +5,13 @@ import {
   XdcClockConstraint,
   XdcPinConstraint,
 } from '../vhdl/types';
+import { FpgaBoardId } from '../vhdl/xdc';
 
 interface ConstraintsViewProps {
   rootInstance: ElaboratedInstance | null;
   pinConstraints: XdcPinConstraint[];
   clockConstraints: XdcClockConstraint[];
-  onGenerateXdc: (board: 'basys3' | 'nexys-a7') => void;
+  onGenerateXdc: (board: FpgaBoardId) => void;
 }
 
 export const ConstraintsView: React.FC<ConstraintsViewProps> = ({
@@ -63,7 +64,7 @@ export const ConstraintsView: React.FC<ConstraintsViewProps> = ({
         <div className="flex items-center gap-2">
           <MapPin className="h-3.5 w-3.5 text-[#e0a43b]" />
           <span className="font-semibold text-zinc-200">
-            Xilinx 7-Series I/O &amp; Timing Constraints (.xdc)
+            Xilinx 7-Series (Cmod A7-15T / xc7a15tcpg236-1) Constraints (.xdc)
           </span>
           <span className="rounded border border-[#272c38] bg-[#181c24] px-2 py-0.5 font-mono text-[10px] text-zinc-300">
             {mappedCount} / {portPinRows.length} Pins gemappt
@@ -72,18 +73,25 @@ export const ConstraintsView: React.FC<ConstraintsViewProps> = ({
 
         <div className="flex items-center gap-1.5">
           <button
-            onClick={() => onGenerateXdc('basys3')}
+            onClick={() => onGenerateXdc('cmod-a7-15t')}
             className="flex items-center gap-1 rounded border border-[#e0a43b]/60 bg-[#181c24] px-2.5 py-1 text-[11px] font-medium text-[#e0a43b] hover:bg-[#e0a43b]/10"
           >
             <PlusCircle className="h-3 w-3" />
-            <span>Basys 3 XDC generieren</span>
+            <span>Cmod A7-15T XDC</span>
+          </button>
+          <button
+            onClick={() => onGenerateXdc('basys3')}
+            className="flex items-center gap-1 rounded border border-[#2a2f3a] bg-[#181c24] px-2.5 py-1 text-[11px] text-zinc-300 hover:text-white"
+          >
+            <PlusCircle className="h-3 w-3" />
+            <span>Basys 3</span>
           </button>
           <button
             onClick={() => onGenerateXdc('nexys-a7')}
             className="flex items-center gap-1 rounded border border-[#2a2f3a] bg-[#181c24] px-2.5 py-1 text-[11px] text-zinc-300 hover:text-white"
           >
             <PlusCircle className="h-3 w-3" />
-            <span>Nexys A7 XDC</span>
+            <span>Nexys A7</span>
           </button>
         </div>
       </div>

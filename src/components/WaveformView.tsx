@@ -1,8 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
+  Download,
   Plus,
   Radio,
   Trash2,
@@ -10,6 +12,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { exportSvgElement } from '../vhdl/exportUtils';
 import { ElaboratedProject, VhdlValue, WaveformHistory } from '../vhdl/types';
 import { formatShortValue, isLogicHigh, isLogicUnknown } from '../vhdl/values';
 
@@ -26,6 +29,26 @@ interface WaveformViewProps {
   height?: number;
 }
 
+type DisplayRow =
+  | {
+      kind: 'signal';
+      sigPath: string;
+      label: string;
+      samples: VhdlValue[];
+      isVector: boolean;
+      width: number;
+      high: number;
+      low: number;
+      dir: 'downto' | 'to';
+    }
+  | {
+      kind: 'bit';
+      sigPath: string;
+      parentPath: string;
+      label: string;
+      samples: VhdlValue[];
+    };
+
 export const WaveformView: React.FC<WaveformViewProps> = ({
   project,
   history,
@@ -38,26 +61,164 @@ export const WaveformView: React.FC<WaveformViewProps> = ({
   onToggleCollapse,
   height = 220,
 }) => {
-  const [stepWidth, setStepWidth] = useState(26);
+  const [stepWidth, setStepWidth] = useState(28);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerQuery, setPickerQuery] = useState('');
+  const [expandedBuses, setExpandedBuses] = useState<Set<string>>(new Set());
+  const [signalRadix, setSignalRadix] = useState<Record<string, 'hex' | 'bin' | 'dec'>>({});
+  const [markerIndex, setMarkerIndex] = useState<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
 
   const sampleCount = history.times.length;
   const activeIdx = selectedSampleIndex !== null ? selectedSampleIndex : Math.max(0, sampleCount - 1);
+  const validMarkerIdx = markerIndex !== null && markerIndex < sampleCount ? markerIndex : null;
   const rowHeight = 28;
-  const totalWidth = Math.max(400, sampleCount * stepWidth + 40);
+  const totalWidth = Math.max(420, sampleCount * stepWidth + 40);
+
+  // Auto-scroll timeline when cursor index changes externally
+  useEffect(() => {
+    if (selectedSampleIndex === null || !scrollRef.current) return;
+    const container = scrollRef.current;
+    const targetX = selectedSampleIndex * stepWidth;
+    if (targetX < container.scrollLeft || targetX > container.scrollLeft + container.clientWidth - 60) {
+      container.scrollTo({ left: Math.max(0, targetX - container.clientWidth / 3), behavior: 'smooth' });
+    }
+  }, [selectedSampleIndex, stepWidth]);
 
   const allSigEntries = Array.from(project.allSignals.values()).filter((s) =>
     s.path.toLowerCase().includes(pickerQuery.toLowerCase())
   );
+
+  const displayRows: DisplayRow[] = [];
+  for (const sigPath of watchedSignals) {
+    const samples = history.signals.get(sigPath) ?? [];
+    const first = samples[0];
+    const sigMeta = project.allSignals.get(sigPath.toLowerCase());
+    const isVector =
+      first?.kind === 'vector' || sigMeta?.type.kind === 'vector';
+    const high =
+      first?.kind === 'vector'
+        ? first.high
+        : sigMeta?.type.kind === 'vector'
+          ? sigMeta.type.high
+          : 0;
+    const low =
+      first?.kind === 'vector'
+        ? first.low
+        : sigMeta?.type.kind === 'vector'
+          ? sigMeta.type.low
+          : 0;
+    const dir =
+      first?.kind === 'vector'
+        ? first.dir
+        : sigMeta?.type.kind === 'vector'
+          ? sigMeta.type.dir
+          : 'downto';
+    const width = isVector ? Math.max(1, high - low + 1) : 1;
+    const shortName = sigPath.split('.').slice(-2).join('.');
+
+    displayRows.push({
+      kind: 'signal',
+      sigPath,
+      label: shortName,
+      samples,
+      isVector: Boolean(isVector && width > 1),
+      width,
+      high,
+      low,
+      dir,
+    });
+
+    if (isVector && width > 1 && expandedBuses.has(sigPath)) {
+      for (let i = 0; i < width; i++) {
+        const bitNum = dir === 'downto' ? high - i : low + i;
+        const bitSamples: VhdlValue[] = samples.map((v) =>
+          v.kind === 'vector'
+            ? { kind: 'bit', val: v.bits[i] ?? 'U' }
+            : { kind: 'bit', val: 'U' }
+        );
+        displayRows.push({
+          kind: 'bit',
+          sigPath: `${sigPath}(${bitNum})`,
+          parentPath: sigPath,
+          label: `${shortName.split('.').pop()}(${bitNum})`,
+          samples: bitSamples,
+        });
+      }
+    }
+  }
+
+  const toggleBusExpand = (sigPath: string) => {
+    setExpandedBuses((prev) => {
+      const next = new Set(prev);
+      if (next.has(sigPath)) next.delete(sigPath);
+      else next.add(sigPath);
+      return next;
+    });
+  };
+
+  const cycleSignalRadix = (sigPath: string) => {
+    setSignalRadix((prev) => {
+      const cur = prev[sigPath] ?? 'hex';
+      const next = cur === 'hex' ? 'bin' : cur === 'bin' ? 'dec' : 'hex';
+      return { ...prev, [sigPath]: next };
+    });
+  };
 
   const handleTimelineClick = (e: React.MouseEvent<SVGSVGElement>) => {
     if (sampleCount === 0) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const idx = Math.max(0, Math.min(sampleCount - 1, Math.floor(x / stepWidth)));
+    if (e.shiftKey) {
+      setMarkerIndex((prev) => (prev === idx ? null : idx));
+      return;
+    }
     onSelectSample(idx === sampleCount - 1 ? null : idx);
+  };
+
+  const handleExportWaveform = (format: 'svg' | 'png') => {
+    if (!svgRef.current) return;
+    const labelColW = 190;
+    const h = Math.max(150, 24 + displayRows.length * rowHeight);
+    const w = labelColW + totalWidth;
+    const ns = 'http://www.w3.org/2000/svg';
+    const combined = document.createElementNS(ns, 'svg');
+    combined.setAttribute('viewBox', `0 0 ${w} ${h}`);
+
+    const leftBg = document.createElementNS(ns, 'rect');
+    leftBg.setAttribute('x', '0');
+    leftBg.setAttribute('y', '0');
+    leftBg.setAttribute('width', String(labelColW));
+    leftBg.setAttribute('height', String(h));
+    leftBg.setAttribute('fill', '#12151b');
+    combined.appendChild(leftBg);
+
+    displayRows.forEach((row, idx) => {
+      const yMid = 24 + idx * rowHeight + rowHeight / 2 + 4;
+      const txt = document.createElementNS(ns, 'text');
+      txt.setAttribute('x', row.kind === 'bit' ? '22' : '10');
+      txt.setAttribute('y', String(yMid));
+      txt.setAttribute('font-size', '11');
+      txt.setAttribute('font-family', 'monospace');
+      txt.setAttribute('fill', row.kind === 'bit' ? '#a1a1aa' : '#e4e4e7');
+      txt.textContent = row.label;
+      combined.appendChild(txt);
+    });
+
+    const traceGroup = document.createElementNS(ns, 'g');
+    traceGroup.setAttribute('transform', `translate(${labelColW}, 0)`);
+    Array.from(svgRef.current.childNodes).forEach((child) => {
+      traceGroup.appendChild(child.cloneNode(true));
+    });
+    combined.appendChild(traceGroup);
+
+    exportSvgElement(combined, `${project.topEntity || 'design'}_waveform`, format, {
+      bgColor: '#0c0e12',
+      width: w,
+      height: h,
+    });
   };
 
   return (
@@ -88,12 +249,36 @@ export const WaveformView: React.FC<WaveformViewProps> = ({
           {selectedSampleIndex !== null && (
             <button
               onClick={() => onSelectSample(null)}
-              className="flex items-center gap-1 rounded bg-amber-500/20 border border-amber-500/40 px-2 py-0.5 text-[10px] font-medium text-amber-300 hover:bg-amber-500/30"
+              className="flex items-center gap-1 rounded border border-[#e0a43b]/50 bg-[#e0a43b]/15 px-2 py-0.5 text-[10px] font-medium text-[#e0a43b] hover:bg-[#e0a43b]/25"
               title="Zur aktuellen Live-Zeit zurückspringen"
             >
               <Radio className="h-3 w-3" />
-              <span>Cursor @ {history.times[selectedSampleIndex]}ns (Live?)</span>
+              <span>Cursor @ {history.times[selectedSampleIndex]}ns (Live)</span>
             </button>
+          )}
+
+          {validMarkerIdx !== null && sampleCount > 0 ? (
+            <div className="flex items-center gap-1.5 rounded border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 font-mono text-[10px] text-sky-300">
+              <span>
+                T1 {history.times[activeIdx]}ns | T2 {history.times[validMarkerIdx]}ns | Δt{' '}
+                {Math.abs(history.times[validMarkerIdx] - history.times[activeIdx])}ns (
+                {Math.abs((history.cycles[validMarkerIdx] ?? 0) - (history.cycles[activeIdx] ?? 0))}{' '}
+                Takte)
+              </span>
+              <button
+                onClick={() => setMarkerIndex(null)}
+                title="Messcursor T2 entfernen"
+                className="rounded p-0.5 text-sky-300 hover:bg-sky-500/20 hover:text-white"
+              >
+                <X className="h-2.5 w-2.5" />
+              </button>
+            </div>
+          ) : (
+            sampleCount > 1 && (
+              <span className="hidden lg:inline font-mono text-[10px] text-zinc-500">
+                Shift+Klick: Δt
+              </span>
+            )
           )}
         </div>
 
@@ -108,22 +293,43 @@ export const WaveformView: React.FC<WaveformViewProps> = ({
             </button>
 
             <button
-              onClick={() => setStepWidth((w) => Math.max(8, w - 6))}
-              className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+              onClick={() => handleExportWaveform('svg')}
+              className="flex items-center gap-1 rounded border border-[#2a2f3a] bg-[#181c24] px-1.5 py-0.5 text-[10px] text-zinc-300 hover:border-[#e0a43b]/60 hover:text-white"
+              title="Waveform als SVG exportieren"
+            >
+              <Download className="h-3 w-3" />
+              <span>SVG</span>
+            </button>
+
+            <button
+              onClick={() => handleExportWaveform('png')}
+              className="flex items-center gap-1 rounded border border-[#2a2f3a] bg-[#181c24] px-1.5 py-0.5 text-[10px] text-zinc-300 hover:border-[#e0a43b]/60 hover:text-white"
+              title="Waveform als PNG exportieren"
+            >
+              <Download className="h-3 w-3" />
+              <span>PNG</span>
+            </button>
+
+            <button
+              onClick={() => setStepWidth((w) => Math.max(10, w - 6))}
+              className="rounded p-1 text-zinc-400 hover:bg-[#1a1e27] hover:text-white"
               title="Herauszoomen"
             >
               <ZoomOut className="h-3.5 w-3.5" />
             </button>
             <button
               onClick={() => setStepWidth((w) => Math.min(72, w + 6))}
-              className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+              className="rounded p-1 text-zinc-400 hover:bg-[#1a1e27] hover:text-white"
               title="Hineinzoomen"
             >
               <ZoomIn className="h-3.5 w-3.5" />
             </button>
             <button
-              onClick={onClearHistory}
-              className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-rose-300"
+              onClick={() => {
+                setMarkerIndex(null);
+                onClearHistory();
+              }}
+              className="rounded p-1 text-zinc-400 hover:bg-[#1a1e27] hover:text-rose-300"
               title="Waveform-Verlauf leeren"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -134,19 +340,19 @@ export const WaveformView: React.FC<WaveformViewProps> = ({
 
       {/* Signal Picker Popover */}
       {pickerOpen && !collapsed && (
-        <div className="absolute right-4 bottom-48 z-50 w-72 rounded-lg border border-slate-700 bg-[#0f172a] shadow-2xl">
-          <div className="flex items-center justify-between border-b border-slate-800 px-3 py-2 text-xs">
-            <span className="font-semibold text-slate-200">Signale zur Waveform</span>
-            <button onClick={() => setPickerOpen(false)} className="text-slate-400 hover:text-white">
+        <div className="absolute right-4 bottom-48 z-50 w-72 rounded-lg border border-[#2a2f3a] bg-[#12151b] shadow-2xl">
+          <div className="flex items-center justify-between border-b border-[#22262e] px-3 py-2 text-xs">
+            <span className="font-semibold text-zinc-200">Signale zur Waveform</span>
+            <button onClick={() => setPickerOpen(false)} className="text-zinc-400 hover:text-white">
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
-          <div className="p-2 border-b border-slate-800">
+          <div className="p-2 border-b border-[#22262e]">
             <input
               value={pickerQuery}
               onChange={(e) => setPickerQuery(e.target.value)}
               placeholder="Suchen..."
-              className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200 focus:border-cyan-500 focus:outline-none"
+              className="w-full rounded border border-[#2a2f3a] bg-[#0c0e12] px-2 py-1 text-xs text-zinc-200 focus:border-[#e0a43b] focus:outline-none"
             />
           </div>
           <div className="max-h-52 overflow-y-auto p-1.5 space-y-0.5 text-[11px] font-mono">
@@ -155,15 +361,15 @@ export const WaveformView: React.FC<WaveformViewProps> = ({
               return (
                 <label
                   key={sig.path}
-                  className="flex items-center gap-2 rounded px-2 py-1 cursor-pointer hover:bg-slate-800/70"
+                  className="flex items-center gap-2 rounded px-2 py-1 cursor-pointer hover:bg-[#181c24]"
                 >
                   <input
                     type="checkbox"
                     checked={checked}
                     onChange={() => onToggleWatch(sig.path)}
-                    className="accent-emerald-500"
+                    className="accent-[#e0a43b]"
                   />
-                  <span className="truncate text-slate-300">{sig.path}</span>
+                  <span className="truncate text-zinc-300">{sig.path}</span>
                 </label>
               );
             })}
@@ -175,32 +381,71 @@ export const WaveformView: React.FC<WaveformViewProps> = ({
       {!collapsed && (
         <div className="flex flex-1 overflow-hidden">
           {/* Left Signal Labels Column */}
-          <div className="w-56 shrink-0 border-r border-slate-800 bg-[#0f1623] overflow-y-auto">
-            <div className="h-6 border-b border-slate-800 px-2.5 flex items-center text-[10px] font-mono text-slate-500">
+          <div className="w-64 shrink-0 border-r border-[#22262e] bg-[#12151b] overflow-y-auto">
+            <div className="h-6 border-b border-[#22262e] px-2.5 flex items-center text-[10px] font-mono text-zinc-500">
               SIGNAL / WERT @{history.times[activeIdx] ?? 0}ns
             </div>
-            {watchedSignals.map((sigPath) => {
-              const arr = history.signals.get(sigPath);
-              const val = arr?.[activeIdx];
-              const shortName = sigPath.split('.').slice(-2).join('.');
+            {displayRows.map((row) => {
+              const val = row.samples[activeIdx];
+              const radix = row.kind === 'signal' ? (signalRadix[row.sigPath] ?? 'hex') : 'bin';
+              const isExpanded =
+                row.kind === 'signal' && row.isVector && expandedBuses.has(row.sigPath);
+
               return (
                 <div
-                  key={sigPath}
-                  className="group flex h-7 items-center justify-between border-b border-slate-800/50 px-2.5 font-mono text-[11px]"
+                  key={row.sigPath}
+                  className={`group flex h-7 items-center justify-between border-b border-[#1b1f27] px-2 font-mono text-[11px] ${
+                    row.kind === 'bit' ? 'bg-[#0e1116] pl-5' : ''
+                  }`}
                 >
-                  <span className="truncate text-slate-300" title={sigPath}>
-                    {shortName}
-                  </span>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="text-emerald-300 text-[10px]">
-                      {formatShortValue(val, 'hex')}
-                    </span>
-                    <button
-                      onClick={() => onToggleWatch(sigPath)}
-                      className="opacity-0 group-hover:opacity-100 text-slate-500 hover:text-rose-400"
+                  <div className="flex items-center gap-1 min-w-0">
+                    {row.kind === 'signal' && row.isVector ? (
+                      <button
+                        onClick={() => toggleBusExpand(row.sigPath)}
+                        className="rounded p-0.5 text-zinc-400 hover:bg-[#1c212b] hover:text-white shrink-0"
+                        title="Bus-Bits auf-/zuklappen"
+                      >
+                        {isExpanded ? (
+                          <ChevronDown className="h-3 w-3" />
+                        ) : (
+                          <ChevronRight className="h-3 w-3" />
+                        )}
+                      </button>
+                    ) : (
+                      <span className="w-3 shrink-0" />
+                    )}
+                    <span
+                      className={`truncate ${
+                        row.kind === 'bit' ? 'text-zinc-400 text-[10px]' : 'text-zinc-200'
+                      }`}
+                      title={row.sigPath}
                     >
-                      <X className="h-3 w-3" />
-                    </button>
+                      {row.label}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {row.kind === 'signal' && row.isVector && (
+                      <button
+                        onClick={() => cycleSignalRadix(row.sigPath)}
+                        className="rounded border border-[#2a2f3a] bg-[#0c0e12] px-1 text-[9px] text-zinc-400 hover:border-[#e0a43b]/60 hover:text-zinc-200"
+                        title="Zahlenformat umschalten (HEX / BIN / DEC)"
+                      >
+                        {radix.toUpperCase()}
+                      </button>
+                    )}
+                    <span className="text-emerald-400 text-[10px] min-w-[24px] text-right">
+                      {formatShortValue(val, radix)}
+                    </span>
+                    {row.kind === 'signal' && (
+                      <button
+                        onClick={() => onToggleWatch(row.sigPath)}
+                        className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-rose-400"
+                        title="Signal entfernen"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -208,16 +453,17 @@ export const WaveformView: React.FC<WaveformViewProps> = ({
           </div>
 
           {/* Right Scrollable Timing SVG */}
-          <div ref={scrollRef} className="flex-1 overflow-auto bg-[#070b12]">
+          <div ref={scrollRef} className="flex-1 overflow-auto bg-[#0c0e12]">
             <svg
+              ref={svgRef}
               width={totalWidth}
-              height={Math.max(150, 24 + watchedSignals.length * rowHeight)}
+              height={Math.max(150, 24 + displayRows.length * rowHeight)}
               onClick={handleTimelineClick}
               className="cursor-crosshair block"
             >
               {/* Time Ruler */}
-              <rect x={0} y={0} width={totalWidth} height={24} fill="#0f1623" />
-              <line x1={0} y1={24} x2={totalWidth} y2={24} stroke="#1e293b" />
+              <rect x={0} y={0} width={totalWidth} height={24} fill="#12151b" />
+              <line x1={0} y1={24} x2={totalWidth} y2={24} stroke="#22262e" />
               {history.times.map((t, idx) => (
                 <g key={idx}>
                   <line
@@ -225,15 +471,15 @@ export const WaveformView: React.FC<WaveformViewProps> = ({
                     y1={16}
                     x2={idx * stepWidth}
                     y2={24}
-                    stroke="#334155"
+                    stroke="#3f4654"
                   />
                   <line
                     x1={idx * stepWidth}
                     y1={24}
                     x2={idx * stepWidth}
-                    y2={24 + watchedSignals.length * rowHeight}
-                    stroke="#1e293b"
-                    strokeOpacity={0.35}
+                    y2={24 + displayRows.length * rowHeight}
+                    stroke="#22262e"
+                    strokeOpacity={0.45}
                   />
                   {(stepWidth >= 22 || idx % 2 === 0) && (
                     <text
@@ -241,7 +487,7 @@ export const WaveformView: React.FC<WaveformViewProps> = ({
                       y={14}
                       fontSize={9}
                       fontFamily="monospace"
-                      fill="#64748b"
+                      fill="#71717a"
                     >
                       {t}ns
                     </text>
@@ -250,30 +496,34 @@ export const WaveformView: React.FC<WaveformViewProps> = ({
               ))}
 
               {/* Signal Rows */}
-              {watchedSignals.map((sigPath, rIdx) => {
+              {displayRows.map((row, rIdx) => {
                 const yTop = 24 + rIdx * rowHeight;
                 const yHigh = yTop + 5;
                 const yLow = yTop + rowHeight - 5;
                 const yMid = yTop + rowHeight / 2;
-                const samples = history.signals.get(sigPath) ?? [];
+                const samples = row.samples;
                 const firstSample = samples[0];
                 const isSingleBit =
-                  !firstSample || firstSample.kind === 'bit' || firstSample.kind === 'boolean';
+                  row.kind === 'bit' ||
+                  !firstSample ||
+                  firstSample.kind === 'bit' ||
+                  firstSample.kind === 'boolean';
+                const radix =
+                  row.kind === 'signal' ? (signalRadix[row.sigPath] ?? 'hex') : 'bin';
 
                 return (
-                  <g key={sigPath}>
+                  <g key={row.sigPath}>
                     <line
                       x1={0}
                       y1={yTop + rowHeight}
                       x2={totalWidth}
                       y2={yTop + rowHeight}
-                      stroke="#1e293b"
-                      strokeOpacity={0.45}
+                      stroke="#1b1f27"
+                      strokeOpacity={0.8}
                     />
 
                     {isSingleBit
                       ? (() => {
-                          // Build square wave path
                           let d = '';
                           let prevY = yLow;
                           samples.forEach((v: VhdlValue, idx: number) => {
@@ -297,16 +547,22 @@ export const WaveformView: React.FC<WaveformViewProps> = ({
                             <path
                               d={d}
                               fill="none"
-                              stroke={hasUnk ? '#f59e0b' : '#10b981'}
-                              strokeWidth={1.6}
+                              stroke={
+                                hasUnk
+                                  ? '#f59e0b'
+                                  : row.kind === 'bit'
+                                    ? '#34d399'
+                                    : '#10b981'
+                              }
+                              strokeWidth={row.kind === 'bit' ? 1.3 : 1.7}
                             />
                           );
                         })()
                       : samples.map((v: VhdlValue, idx: number) => {
                           const x = idx * stepWidth;
-                          const label = formatShortValue(v, 'hex');
+                          const label = formatShortValue(v, radix);
                           const prevLabel =
-                            idx > 0 ? formatShortValue(samples[idx - 1], 'hex') : null;
+                            idx > 0 ? formatShortValue(samples[idx - 1], radix) : null;
                           const changed = prevLabel !== label;
 
                           return (
@@ -315,9 +571,9 @@ export const WaveformView: React.FC<WaveformViewProps> = ({
                                 points={`${x},${yMid} ${x + 4},${yHigh} ${x + stepWidth - 2},${yHigh} ${
                                   x + stepWidth
                                 },${yMid} ${x + stepWidth - 2},${yLow} ${x + 4},${yLow}`}
-                                fill={v.kind === 'enum' ? '#312e81' : '#0c4a6e'}
-                                fillOpacity={0.5}
-                                stroke={v.kind === 'enum' ? '#a855f7' : '#38bdf8'}
+                                fill={v.kind === 'enum' ? '#2c2214' : '#181c24'}
+                                fillOpacity={0.9}
+                                stroke={v.kind === 'enum' ? '#e0a43b' : '#525b6e'}
                                 strokeWidth={1.1}
                               />
                               {changed && stepWidth >= 18 && (
@@ -326,7 +582,7 @@ export const WaveformView: React.FC<WaveformViewProps> = ({
                                   y={yMid + 3}
                                   fontSize={8.5}
                                   fontFamily="monospace"
-                                  fill="#e0f2fe"
+                                  fill="#e4e4e7"
                                 >
                                   {label.slice(0, Math.max(3, Math.floor((stepWidth - 6) / 5)))}
                                 </text>
@@ -338,15 +594,50 @@ export const WaveformView: React.FC<WaveformViewProps> = ({
                 );
               })}
 
+              {/* Optional Delta-Time Band & T2 Measurement Marker */}
+              {sampleCount > 0 && validMarkerIdx !== null && (() => {
+                const x1 = activeIdx * stepWidth + stepWidth / 2;
+                const x2 = validMarkerIdx * stepWidth + stepWidth / 2;
+                const bandX = Math.min(x1, x2);
+                const bandW = Math.max(1, Math.abs(x2 - x1));
+                const totalH = 24 + displayRows.length * rowHeight;
+                return (
+                  <g>
+                    <rect
+                      x={bandX}
+                      y={24}
+                      width={bandW}
+                      height={displayRows.length * rowHeight}
+                      fill="rgba(56, 189, 248, 0.08)"
+                    />
+                    <line
+                      x1={x2}
+                      y1={0}
+                      x2={x2}
+                      y2={totalH}
+                      stroke="#38bdf8"
+                      strokeWidth={1.5}
+                      strokeDasharray="3 2"
+                    />
+                    <text x={x1 + 3} y={22} fontSize={8.5} fontFamily="monospace" fill="#e0a43b">
+                      T1
+                    </text>
+                    <text x={x2 + 3} y={22} fontSize={8.5} fontFamily="monospace" fill="#38bdf8">
+                      T2
+                    </text>
+                  </g>
+                );
+              })()}
+
               {/* Active Time-Travel Cursor Line */}
               {sampleCount > 0 && (
                 <line
                   x1={activeIdx * stepWidth + stepWidth / 2}
                   y1={0}
                   x2={activeIdx * stepWidth + stepWidth / 2}
-                  y2={24 + watchedSignals.length * rowHeight}
-                  stroke={selectedSampleIndex !== null ? '#f59e0b' : '#38bdf8'}
-                  strokeWidth={1.5}
+                  y2={24 + displayRows.length * rowHeight}
+                  stroke="#e0a43b"
+                  strokeWidth={1.6}
                   strokeDasharray="4 2"
                 />
               )}

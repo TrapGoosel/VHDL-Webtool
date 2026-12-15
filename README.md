@@ -1,6 +1,6 @@
 # HKA - Labor Digitaltechnik (VHDL-Webtool)
 
-Browserbasierte VHDL-2008- und Xilinx-7-Series-Entwicklungsumgebung mit Multi-File-Simulator, interaktivem RTL-Schaltplan, Zustandsautomaten-Ansicht, virtuellem FPGA-Board (Basys 3 / Nexys A7), XDC-Constraints, Testbench-Ausführung und Waveform-Analysator.
+Browserbasierte VHDL-2008- und Xilinx-7-Series-Entwicklungsumgebung mit Multi-File-Simulator, interaktivem RTL-Schaltplan, Zustandsautomaten-Ansicht, virtuellem FPGA-Board (Cmod A7-15T `xc7a15tcpg236-1`, Basys 3, Nexys A7), XDC-Constraints, Testbench-Ausführung, Wahrheitstabellen-Tester, Übungsaufgaben und Waveform-Analysator.
 
 Alle Berechnungen (Lexing, Parsing, Elaborierung, Simulation und Synthese-Visualisierung) laufen vollständig clientseitig im Browser ohne Backend oder Server-Installation.
 
@@ -22,14 +22,19 @@ Mit sämtlichen Dateien in diesem Repository darf jeder machen, was er möchte: 
 
 - **VHDL-2008 & Xilinx 7-Series:** Unterstützung für `entity` / `architecture` / `package`, `generic map`, `port map`, `for ... generate`, `if ... generate`, `process`, Zustandsautomaten (`enum`), `std_logic_vector` und `numeric_std`.
 - **Vivado-orientierter Projekt-Explorer:** Übersicht nach **Design Sources** (`.vhd`), **Constraints** (`.xdc`) und **Simulation Sources** (`_tb.vhd`) inklusive **Add Sources**-Assistent zur Port-Definition und Code-Vorschau.
-- **Editor mit Autovervollständigung:** CodeMirror-6-Editor mit Live-Diagnose, Syntax-Highlighting und Kontext-Vervollständigung für VHDL-2008-Schlüsselwörter, Typen, Projektsignale sowie XDC-Befehle und Board-Pins.
+- **Editor, Autocomplete, Formatter & Vivado-Linter:** CodeMirror-6-Editor mit Live-Diagnose, Syntax-Highlighting, Kontext-Vervollständigung (VHDL-2008 & XDC), Auto-Formatter (`Shift + Alt + F`), `Strg + S` Schnellspeichern sowie Vivado-Anfänger-Linter (Warnungen bei unbeabsichtigten Latches, fehlenden Signalen in der Sensitivitätsliste inkl. `process(all)`-Hinweis und Bitbreiten-Konflikten).
 - **RTL-Schaltplan & LUT-Wahrheitstabellen:**
   - Umschaltbar zwischen **Xilinx 7-Series** (`LUT`, `FDRE`, `LDCE`, `CARRY4`, `INV`) und **Generic RTL**.
   - Anklickbare LUT-Blöcke öffnen die vollständige Wahrheitstabelle (`INIT` in Hex/Dezimal) inklusive Hervorhebung des aktuell anliegenden Eingangszustands.
-  - Hierarchie-Drill-Down in Untermodule, Anzeige des kritischen Pfads, Sprungbrücken an Leitungskreuzungen, Vollnetz-Hervorhebung und stufenloses Zoomen/Pannen per Mausrad, Trackpad und Touch.
-- **FSM-Ansicht:** Automatische Extraktion und Visualisierung von endlichen Zustandsautomaten inklusive aktuellem Zustand während der Simulation.
-- **Virtuelles FPGA-Board & Constraints:** Mapping der Top-Entity-Ports über `.xdc`-Dateien auf Schalter, Taster, LEDs und 7-Segment-Anzeigen (Digilent Basys 3 und Nexys A7).
-- **Testbench & Waveform-Analysator:** Ausführung von VHDL-Testbenches mit `wait for`, `assert` und `report`, Signalverlauf mit Time-Travel-Cursor sowie Export als `.vcd` und Projekt-`.json`.
+  - Hierarchie-Drill-Down in Untermodule, Anzeige des kritischen Pfads, Sprungbrücken an Leitungskreuzungen, Vollnetz-Hervorhebung, `SVG`/`PNG`-Export und stufenloses Zoomen/Pannen per Mausrad, Trackpad und Touch.
+- **FSM-Ansicht:** Automatische Extraktion und Visualisierung von endlichen Zustandsautomaten inklusive aktuellem Zustand während der Simulation und `SVG`/`PNG`-Export.
+- **Virtuelles FPGA-Board & Constraints:** Mapping der Top-Entity-Ports über `.xdc`-Dateien auf Schalter, Taster, LEDs und 7-Segment-Anzeigen (Standard: **Digilent Cmod A7-15T / `xc7a15tcpg236-1`**, optional Basys 3 und Nexys A7), inklusive optionalem **Taster-Prellen** (Bounce-Simulation) und Tastatur-Shortcuts (`0`–`9`, `Space`).
+- **Testbench, Waveform-Analysator & Wahrheitstabelle:**
+  - Ausführung von VHDL-Testbenches mit `wait for` (auch in `for`- und `while`-Schleifen), `assert` und `report`.
+  - Klick auf Meldungen/Fehler in der Konsole springt direkt zum Zeitpunkt in der Waveform; Busse per Klick aufklappbar, `HEX`/`BIN`/`DEC` pro Signal umschaltbar und zweiter Messcursor (`T1`/`T2`, `Δt`) per `Shift + Klick`.
+  - Automatischer **Wahrheitstabellen-Tester** für kombinatorische Schaltungen (bis 8 Eingangs-Bits) mit direkter Übernahme per Klick und Markdown-Export.
+- **Übungsaufgaben & Handbuch (Guide):** 5 praxisnahe Laboraufgaben mit automatischer Testfall-Prüfung, Hinweisen und Musterlösung sowie ein integrierter **Guide** auf Startseite und im Editor.
+- **Export, Drag & Drop & Teilen ohne Server:** Import per Drag & Drop (`.vhd`, `.xdc`, `.json`) inkl. Lösch-Undo sowie Export als `SVG`, `PNG`, `.vcd`, `JSON`, fertige Vivado-Ordnerstruktur als `.zip` (`src/`, `constraints/`, `sim/`) und **Teilen per Link** über den URL-Hash.
 - **Frei anpassbares Layout:** Seitenleiste, Editor, Visualisierung und Waveform lassen sich per Drag-Handle in der Größe anpassen oder einzeln ein- und ausklappen.
 
 ---
@@ -44,7 +49,7 @@ Auf der Startseite stehen fünf direkt ladbare Beispielprojekte zur Verfügung:
 | **8-Bit Mini-CPU & ALU** | 4 Design, 1 XDC, 1 Testbench | Package, ALU, Registerfile und Control-FSM |
 | **BCD Zähler & 7-Segment** | 3 Design, 1 XDC | Kaskadierter 2-stelliger BCD-Zähler (`00..99`) |
 | **RapidRTL Snippet-Modus** | 1 Design | Kompakte Zuweisungen ohne Entity/Architecture-Boilerplate |
-| **4-Bit Latch-Addierer (HKA Labor)** | 5 Design, 1 XDC, 1 Testbench | Halfadder, Fulladder, 4-Bit-Addierer und Latch mit Basys-3-XDC |
+| **4-Bit Latch-Addierer (HKA Labor)** | 5 Design, 1 XDC, 1 Testbench | Halfadder, Fulladder, 4-Bit-Addierer und Latch mit Cmod-A7-15T-XDC |
 
 ---
 

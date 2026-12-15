@@ -9,6 +9,7 @@ import { tags } from '@lezer/highlight';
 import {
   AlertCircle,
   AlertTriangle,
+  AlignLeft,
   ChevronDown,
   ChevronUp,
   Info,
@@ -17,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { createVhdlCompletionSource, createXdcCompletionSource } from '../vhdl/autocomplete';
+import { formatVhdlCode } from '../vhdl/formatter';
 import { Diagnostic, ElaboratedProject, VhdlFile, VhdlStandard } from '../vhdl/types';
 
 const vhdlKeywords = new Set([
@@ -207,6 +209,23 @@ export const VhdlEditor: React.FC<VhdlEditorProps> = ({
   const readonlyCompartment = useRef(new Compartment());
   const langCompartment = useRef(new Compartment());
 
+  const handleFormatCode = () => {
+    const view = viewRef.current;
+    const cur = activeFileRef.current;
+    if (!view || !cur) return;
+    const isXdc = cur.category === 'constraint' || cur.name.toLowerCase().endsWith('.xdc');
+    if (isXdc) return;
+    const currentDoc = view.state.doc.toString();
+    const formatted = formatVhdlCode(currentDoc);
+    if (formatted !== currentDoc) {
+      view.dispatch({
+        changes: { from: 0, to: currentDoc.length, insert: formatted },
+      });
+    }
+  };
+  const handleFormatRef = useRef(handleFormatCode);
+  handleFormatRef.current = handleFormatCode;
+
   useEffect(() => {
     if (!containerRef.current) return;
 
@@ -221,6 +240,13 @@ export const VhdlEditor: React.FC<VhdlEditorProps> = ({
         highlightActiveLineGutter(),
         history(),
         keymap.of([
+          {
+            key: 'Shift-Alt-f',
+            run: () => {
+              handleFormatRef.current();
+              return true;
+            },
+          },
           ...completionKeymap,
           ...defaultKeymap,
           ...historyKeymap,
@@ -309,6 +335,16 @@ export const VhdlEditor: React.FC<VhdlEditorProps> = ({
         </div>
 
         <div className="flex items-center gap-1">
+          {file && file.category !== 'constraint' && !file.name.toLowerCase().endsWith('.xdc') && (
+            <button
+              onClick={handleFormatCode}
+              title="VHDL formatieren (Shift+Alt+F)"
+              className="flex items-center gap-1 rounded border border-[#2a2f3a] bg-[#181c24] px-2 py-0.5 text-[11px] text-zinc-300 hover:border-[#e0a43b]/60 hover:text-white transition"
+            >
+              <AlignLeft className="h-3 w-3 text-[#e0a43b]" />
+              <span>Format</span>
+            </button>
+          )}
           {onToggleMaximize && (
             <button
               onClick={onToggleMaximize}
