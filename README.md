@@ -4,6 +4,12 @@ Browserbasierte VHDL-2008- und Xilinx-7-Series-Entwicklungsumgebung mit Multi-Fi
 
 Alle Berechnungen (Lexing, Parsing, Elaborierung, Simulation und Synthese-Visualisierung) laufen vollständig clientseitig im Browser ohne Backend oder Server-Installation.
 
+Diese Entwicklungsumgebung wurde komplett mit Gemini gecoded :)
+Mich hat es gestört das es dafür nur so halb herzige Möglichkeiten gab diese Dateien gescheit zu simulieren und vorab zu testen, sollte man nicht die 100GB Vivado Version herunterladen wollen. Deswegen habe ich mich ein bisschen hingesetzt und dieses kurze Projekt angefangen. 
+Ich selbst hab keine große Ahnung von VHDL & generell das programmieren von Websiten, deswegen ist wie gesagt alles KI-Generiert, trotzdem funktioniert alles nach vielen Tests einwandfrei.
+
+
+
 **Live-Anwendung:** [https://trapgoosel.github.io/VHDL-Webtool/](https://trapgoosel.github.io/VHDL-Webtool/)
 
 ---
@@ -54,14 +60,4 @@ Auf der Startseite stehen fünf direkt ladbare Beispielprojekte zur Verfügung:
 - Fehlende `for`-Angaben bei `wait` sowie nicht deklarierte Signalnamen werden im Diagnosebereich und in der Simulations-Konsole als Warnung gemeldet.
 
 ---
-
-## Lokale Entwicklung & Hosting (GitHub Pages)
-
-```bash
-npm install      # Abhängigkeiten installieren
-npm run dev      # Lokalen Entwicklungsserver starten
-npm test         # Unit-Tests (Vitest) ausführen
-npm run build    # TypeScript-Prüfung und Produktions-Build nach dist/
-```
-
-Die Auslieferung über GitHub Pages erfolgt wahlweise automatisch über den Workflow in [.github/workflows/deploy.yml](.github/workflows/deploy.yml) (**Settings -> Pages -> Source: GitHub Actions**) oder direkt aus dem vorbereiteten [docs/](docs/)-Ordner (**Branch: `main`**, Ordner **`/docs`**).
+*).
